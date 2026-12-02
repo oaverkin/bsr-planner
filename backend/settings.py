@@ -1,7 +1,7 @@
 """Настройки и константы проекта."""
 import os
 from dataclasses import dataclass
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 try:
     from zoneinfo import ZoneInfo
@@ -21,6 +21,12 @@ FORECAST_DAYS = 60            # сколько дней расписания о�
 WAIVER_STATUS = 'WAIVERS'
 BOARD_URL = 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?dates=%s'   # публичное табло, без ключей
 SINGLE_PERIOD_SPLIT = 5       # statSplitTypeId статистики за один игровой день
+
+
+def current_season(today=None):
+    """Сезон ESPN назван по году окончания: с сентября 2026 по август 2027 это 2027."""
+    today = today or datetime.now(tz=ET).date()
+    return today.year + 1 if today.month >= 9 else today.year
 
 
 @dataclass

@@ -120,17 +120,81 @@ class BuilderTest(unittest.TestCase):
 
 
 class ConfigStoreTest(unittest.TestCase):
-    def test_asks_team_id_when_missing(self):
-        import tempfile
-        from unittest import mock
-        from backend.config_store import ConfigStore
+    def _config(self, data):
         path = os.path.join(tempfile.mkdtemp(), 'c.json')
         with open(path, 'w') as f:
-            json.dump({'espn_s2': 'a', 'SWID': 'b'}, f)
-        with mock.patch('builtins.input', return_value='5'):
+            json.dump(data, f)
+        return path
+
+    def test_team_link_sets_league_and_team(self):
+        from unittest import mock
+        from backend.config_store import ConfigStore
+        path = self._config({'espn_s2': 'a', 'SWID': 'b'})
+        link = 'https://fantasy.espn.com/hockey/team?leagueId=123&teamId=5&seasonId=2027'
+        with mock.patch('builtins.input', return_value=link):
             s = ConfigStore(path).load()
-        self.assertEqual(s.team_id, 5)
-        self.assertEqual(ConfigStore(path).load(interactive=False).team_id, 5)   # сохранено, больше не спрашивает
+        self.assertEqual((s.league_id, s.team_id), (123, 5))
+        again = ConfigStore(path).load(interactive=False)
+        self.assertEqual((again.league_id, again.team_id), (123, 5))
+        with open(path) as f:
+            self.assertNotIn('season', json.load(f))        # сезон по дате, в файл не пишется
+
+    def test_empty_link_leaves_team_to_lookup(self):
+        from unittest import mock
+        from backend.config_store import ConfigStore
+        path = self._config({'espn_s2': 'a', 'SWID': 'b'})
+        with mock.patch('builtins.input', return_value=''):
+            s = ConfigStore(path).load()
+        self.assertEqual(s.team_id, 0)
+
+    def test_garbage_link_is_asked_again(self):
+        from unittest import mock
+        from backend.config_store import ConfigStore
+        path = self._config({'espn_s2': 'a', 'SWID': 'b'})
+        answers = ['https://fantasy.espn.com/hockey/', 'https://x/team?leagueId=7&teamId=4']
+        with mock.patch('builtins.input', side_effect=answers):
+            s = ConfigStore(path).load()
+        self.assertEqual((s.league_id, s.team_id), (7, 4))
+
+    def test_pinned_season_is_kept(self):
+        from backend.config_store import ConfigStore
+        path = self._config({'espn_s2': 'a', 'SWID': 'b', 'league_id': 1, 'team_id': 2, 'season_override': 2030})
+        store = ConfigStore(path)
+        s = store.load(interactive=False)
+        self.assertEqual(s.season, 2030)
+        store.save(s)
+        with open(path) as f:
+            data = json.load(f)
+        self.assertEqual(data['season_override'], 2030)
+        self.assertNotIn('season', data)
+
+    def test_old_season_field_is_ignored_and_removed(self):
+        from backend.config_store import ConfigStore
+        from backend.settings import current_season
+        path = self._config({'espn_s2': 'a', 'SWID': 'b', 'league_id': 1, 'team_id': 2, 'season': 2020})
+        s = ConfigStore(path).load()
+        self.assertEqual(s.season, current_season())
+        with open(path) as f:
+            self.assertNotIn('season', json.load(f))
+
+
+class TeamLookupTest(unittest.TestCase):
+    def test_find_team_by_swid(self):
+        from backend.team_lookup import find_team_id, parse_team_link
+        teams = [{'id': 1, 'owners': ['{AAA-1}']}, {'id': 8, 'owners': ['{BBB-2}', '{ccc-3}']}]
+        self.assertEqual(find_team_id(teams, 'ccc-3'), 8)
+        self.assertEqual(find_team_id(teams, '{AAA-1}'), 1)
+        self.assertIsNone(find_team_id(teams, '{zzz}'))
+        self.assertIsNone(find_team_id(teams, ''))
+        self.assertEqual(parse_team_link('https://x/y?leagueId=9&teamId=3'), {'league_id': 9, 'team_id': 3})
+        self.assertEqual(parse_team_link('nonsense'), {})
+
+    def test_current_season(self):
+        from datetime import date
+        from backend.settings import current_season
+        self.assertEqual(current_season(date(2026, 12, 2)), 2027)
+        self.assertEqual(current_season(date(2027, 5, 1)), 2027)
+        self.assertEqual(current_season(date(2027, 9, 15)), 2028)
 
 
 class ScoringPeriodsTest(unittest.TestCase):

@@ -5,7 +5,8 @@ import os
 import sys
 from dataclasses import asdict
 
-from .settings import CONFIG_PATH, Settings
+from .settings import CONFIG_PATH, Settings, current_season
+from .team_lookup import parse_team_link
 
 
 class ConfigStore:
@@ -21,20 +22,26 @@ class ConfigStore:
                 raw = json.load(f)
             raw['swid'] = raw.pop('SWID', raw.get('swid', ''))
             for k, v in raw.items():
-                if hasattr(s, k):
+                if hasattr(s, k) and k != 'season':   # старые версии писали season сами, он не закрепляет сезон
                     setattr(s, k, v)
+        # сезон считается по дате; season_override в файле закрепляет его вручную
+        self._season_override = raw.get('season_override')
+        s.season = self._season_override or current_season()
         need_keys = not s.espn_s2 or not s.swid
-        need_team = 'team_id' not in raw
-        if (need_keys or need_team) and interactive:
+        need_team = 'team_id' not in raw or 'league_id' not in raw
+        if (need_keys or need_team or 'season' in raw) and interactive:
             if need_keys:
                 self._ask_keys(s)
             if need_team:
                 self._ask_team(s)
-            self.save(s)
+            self.save(s)              # заодно убирает устаревшее поле season
         return s
 
     def save(self, s):
         data = asdict(s)
+        data.pop('season')            # сезон определяется по дате, в файл его не пишем
+        if getattr(self, '_season_override', None):
+            data['season_override'] = self._season_override
         data['SWID'] = data.pop('swid')
         with open(self.path, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
@@ -46,13 +53,16 @@ class ConfigStore:
 
     @staticmethod
     def _ask_team(s):
-        print('Номер вашей команды в лиге: число после teamId= в адресе страницы вашей команды на fantasy.espn.com.')
-        raw = input('teamId [%s]: ' % s.team_id).strip()
-        if raw:
-            try:
-                s.team_id = int(raw)
-            except ValueError:
-                sys.exit('teamId должен быть числом.')
+        print('Вставьте ссылку на страницу вашей команды на fantasy.espn.com (из неё берутся лига и команда).')
+        print('Если лига та же, что по умолчанию, просто нажмите Enter: команда определится по вашему SWID.')
+        while True:
+            text = input('Ссылка: ').strip()
+            found = parse_team_link(text)
+            if found or not text:
+                break
+            print('В ссылке нет leagueId и teamId. Откройте страницу своей команды и скопируйте адрес целиком.')
+        s.league_id = found.get('league_id', s.league_id)
+        s.team_id = found.get('team_id', 0)       # 0: найдём по SWID при запуске
 
     @staticmethod
     def _ask_keys(s):

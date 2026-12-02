@@ -5,14 +5,34 @@ import webbrowser
 
 from .config_store import ConfigStore
 from .data_builder import PlannerDataBuilder
-from .espn_client import EspnClient
+from .espn_client import EspnClient, EspnError
 from .http_server import make_server
 from .plan_store import PlanStore
+from .team_lookup import find_team_id
+
+
+def resolve_team(settings, client, store):
+    """Находит свою команду по SWID и запоминает её номер в espn_config.json."""
+    try:
+        teams = client.teams()
+    except EspnError as e:
+        sys.exit(str(e))
+    tid = find_team_id(teams, settings.swid)
+    if not tid:
+        names = ', '.join('%s: %s' % (t.get('id'), t.get('name') or t.get('nickname') or '?') for t in teams)
+        sys.exit('Не нашёл вашу команду по SWID. Впишите teamId в espn_config.json (команды лиги: %s).' % names)
+    settings.team_id = tid
+    store.save(settings)
+    print('Ваша команда определена: teamId', tid)
 
 
 def main():
-    settings = ConfigStore().load()
-    builder = PlannerDataBuilder(settings, EspnClient(settings))
+    store = ConfigStore()
+    settings = store.load()
+    client = EspnClient(settings)
+    if not settings.team_id:
+        resolve_team(settings, client, store)
+    builder = PlannerDataBuilder(settings, client)
     try:
         plans = PlanStore()
         server = make_server(builder, settings.port, plans=plans)

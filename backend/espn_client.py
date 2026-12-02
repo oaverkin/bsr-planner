@@ -41,6 +41,10 @@ class EspnClient:
     def team_roster(self):
         return self.get('%s?forTeamId=%s&view=mRoster&view=mTeam&view=mStatus' % (self.league, self.s.team_id))
 
+    def teams(self):
+        """Команды лиги с владельцами (нужны, чтобы найти свою по SWID)."""
+        return (self.get('%s?view=mTeam' % self.league) or {}).get('teams', [])
+
     def free_agents(self, slot_ids, limit):
         f = {'players': {'filterStatus': {'value': ['FREEAGENT', 'WAIVERS']},
                          'filterSlotIds': {'value': slot_ids},

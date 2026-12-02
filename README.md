@@ -1,6 +1,6 @@
 # NHL Fantasy planner — планировщик недели для ESPN Fantasy Hockey
 
-Планировщик недели для команды в ESPN NHL Fantasy (H2H Most Categories). Настроен на лигу Radio Tkachiki 66, для другой лиги меняются `league_id` и `season`.
+Планировщик недели для команды в ESPN NHL Fantasy (H2H Most Categories). Настроен на лигу Radio Tkachiki 66, для другой лиги указывается ссылка на команду при первом запуске.
 Показывает игры по дням, заполнение слотов (9 F, 6 D, 2 UTIL, 2 G), свободных агентов с прибавкой игр, лимит добавлений
 и статистику игроков. Программа **только читает** данные ESPN, ничего на сайте не меняет.
 
@@ -15,7 +15,8 @@ python3 run.py
 ```
 
 При первом запуске программа спросит два ключа из cookies сайта fantasy.espn.com (`espn_s2` и `SWID`; взять их можно
-в инструментах разработчика браузера: Application → Cookies) и сохранит в `espn_config.json` (в `.gitignore`).
+в инструментах разработчика браузера: Application → Cookies) и ссылку на страницу вашей команды на ESPN, затем сохранит
+всё в `espn_config.json` (в `.gitignore`). Сезон определяется по дате, команда по ссылке или по вашему `SWID`.
 Откроется страница http://127.0.0.1:8765, кнопка «Обновить данные с ESPN» тянет состав, вейверы, расписание и
 статистику. Остановить программу: `Ctrl+C`. Планы недель сохраняются в `espn_plans.json` рядом с программой.
 
@@ -41,7 +42,8 @@ nhl_fantasy_planner/
 ├── run.py                       точка входа
 ├── backend/                     серверная часть (Python, только стандартная библиотека)
 │   ├── settings.py              Settings (лига, команда, порт), константы, часовой пояс ET
-│   ├── config_store.py          ConfigStore: чтение и запись ключей espn_config.json
+│   ├── config_store.py          ConfigStore: чтение и запись ключей и настроек espn_config.json
+│   ├── team_lookup.py           ссылка на команду → лига и команда; поиск своей команды по SWID
 │   ├── espn_client.py           EspnClient: GET-запросы к ESPN, EspnError
 │   ├── stats_packer.py          StatsPacker: статистика игрока в порядке колонок ESPN
 │   ├── utils.py                 вспомогательные функции (дата по ET)
@@ -113,12 +115,14 @@ nhl_fantasy_planner/
 
 1. Скачайте проект (без файлов `espn_config.json` и `espn_plans.json`: в них ключи и планы владельца).
 2. Запустите `python3 run.py`. При первом запуске введите свои `espn_s2` и `SWID` (cookies сайта fantasy.espn.com) и
-   `teamId` своей команды (число после `teamId=` в адресе страницы вашей команды). Всё сохранится в `espn_config.json`.
+   вставьте ссылку на страницу своей команды (из неё берутся лига и команда). Для лиги по умолчанию можно просто нажать
+   Enter: команда определится по вашему `SWID`. Сезон определяется по дате. Всё сохранится в `espn_config.json`.
 3. Нажмите «Обновить данные с ESPN»: название команды и состав подтянутся с ESPN. До первой синхронизации страница
    показывает только расписание НХЛ и подсказку «Данных ещё нет».
 
-Ключи `espn_s2` и `SWID` равны входу в ваш аккаунт ESPN, никому их не передавайте. Другая лига: поменяйте `league_id`
-и `season` в `espn_config.json`, а календарь матчей в `frontend/js/config/matchups.js`.
+Ключи `espn_s2` и `SWID` равны входу в ваш аккаунт ESPN, никому их не передавайте. Другая лига: вставьте ссылку на её
+команду при первом запуске (или поменяйте `league_id` в `espn_config.json`), а календарь матчей в `frontend/js/config/matchups.js`.
+Сезон можно закрепить вручную, добавив `season_override` в `espn_config.json`.
 В режиме без Python скрипт для консоли спросит `teamId` при запуске.
 
 ## Как добавлять функции
@@ -128,7 +132,7 @@ nhl_fantasy_planner/
 | Расчёт слотов, лимиты | `frontend/js/domain/` и `config/constants.js` |
 | Внешний вид таблиц и плиток | `frontend/js/ui/` и `frontend/css/` |
 | Новые данные из ESPN | `backend/data_builder.py` (сервер) и `LeagueData.apply` (страница) |
-| Календарь матчей на новый сезон | `frontend/js/config/matchups.js` и `backend/settings.py` (сезон) |
+| Календарь матчей на новый сезон | `frontend/js/config/matchups.js` |
 
 Скрипты подключаются обычными тегами `<script>` в `index.html`, порядок важен: сначала config и utils, потом domain,
 services, ui и в конце app и main.js.
@@ -137,7 +141,7 @@ services, ui и в конце app и main.js.
 
 # NHL Fantasy planner — weekly lineup planner for ESPN Fantasy Hockey
 
-A weekly lineup planner for a team in ESPN NHL Fantasy (H2H Most Categories). Configured for the league Radio Tkachiki 66; for another league change `league_id` and `season`.
+A weekly lineup planner for a team in ESPN NHL Fantasy (H2H Most Categories). Configured for the league Radio Tkachiki 66; for another league give your team link on the first run.
 It shows games by day, slot usage (9 F, 6 D, 2 UTIL, 2 G), free agents with their extra games, the acquisition limit
 and player stats. The program **only reads** ESPN data and never changes anything on the site.
 
@@ -152,7 +156,8 @@ python3 run.py
 ```
 
 On the first run the program asks for two cookie values from fantasy.espn.com (`espn_s2` and `SWID`; find them in
-your browser's developer tools: Application → Cookies) and stores them in `espn_config.json` (git-ignored).
+your browser's developer tools: Application → Cookies) and the link to your team page on ESPN, then stores everything
+in `espn_config.json` (git-ignored). The season is derived from the date; the team from the link or from your `SWID`.
 The page opens at http://127.0.0.1:8765; the "Обновить данные с ESPN" (refresh) button loads the roster, waivers,
 schedule and stats. Stop the program with `Ctrl+C`. Weekly plans are saved to `espn_plans.json` next to the program.
 
@@ -178,7 +183,8 @@ nhl_fantasy_planner/
 ├── run.py                       entry point
 ├── backend/                     server side (Python, standard library only)
 │   ├── settings.py              Settings (league, team, port), constants, ET time zone
-│   ├── config_store.py          ConfigStore: reads and writes the keys in espn_config.json
+│   ├── config_store.py          ConfigStore: reads and writes the keys and settings in espn_config.json
+│   ├── team_lookup.py           team link → league and team; finding your team by SWID
 │   ├── espn_client.py           EspnClient: GET requests to ESPN, EspnError
 │   ├── stats_packer.py          StatsPacker: player stats in ESPN column order
 │   ├── utils.py                 helpers (ET date)
@@ -248,13 +254,15 @@ nhl_fantasy_planner/
 Anyone in the same league can use the app with their own team:
 
 1. Download the project (without `espn_config.json` and `espn_plans.json`: they hold the owner's keys and plans).
-2. Run `python3 run.py`. On the first run enter your own `espn_s2` and `SWID` (cookies of fantasy.espn.com) and your
-   team's `teamId` (the number after `teamId=` in your team page URL). Everything is stored in `espn_config.json`.
+2. Run `python3 run.py`. On the first run enter your own `espn_s2` and `SWID` (cookies of fantasy.espn.com) and paste
+   the link to your team page (league and team are taken from it). For the default league just press Enter: the team
+   is found by your `SWID`. The season is derived from the date. Everything is stored in `espn_config.json`.
 3. Press "Обновить данные с ESPN" (refresh): the team name and roster are loaded from ESPN. Until the first sync the
    page shows only the NHL schedule and a "no data yet" hint.
 
-`espn_s2` and `SWID` are equivalent to logging in to your ESPN account, so never share them. For another league change
-`league_id` and `season` in `espn_config.json`, and the matchup calendar in `frontend/js/config/matchups.js`.
+`espn_s2` and `SWID` are equivalent to logging in to your ESPN account, so never share them. For another league paste its
+team link on the first run (or edit `league_id` in `espn_config.json`) and update the matchup calendar in
+`frontend/js/config/matchups.js`. To pin the season manually, add `season_override` to `espn_config.json`.
 In no-Python mode the console script asks for `teamId` when it runs.
 
 ## Adding features
@@ -264,7 +272,7 @@ In no-Python mode the console script asks for `teamId` when it runs.
 | Slot calculation, limits | `frontend/js/domain/` and `config/constants.js` |
 | Tables and tiles appearance | `frontend/js/ui/` and `frontend/css/` |
 | New ESPN data | `backend/data_builder.py` (server) and `LeagueData.apply` (page) |
-| Next season's matchup calendar | `frontend/js/config/matchups.js` and `backend/settings.py` (season) |
+| Next season's matchup calendar | `frontend/js/config/matchups.js` |
 
 Scripts are plain `<script>` tags in `index.html`; order matters: config and utils first, then domain, services, ui,
 and finally app and main.js.
