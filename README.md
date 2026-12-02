@@ -44,12 +44,17 @@ bsr-planner/
 │   ├── config_store.py          ConfigStore: чтение и запись ключей espn_config.json
 │   ├── espn_client.py           EspnClient: GET-запросы к ESPN, EspnError
 │   ├── stats_packer.py          StatsPacker: статистика игрока в порядке колонок ESPN
-│   ├── data_builder.py          PlannerDataBuilder: состав, вейверы, расписание, добавления
-│   ├── http_server.py           PlannerHandler: статические файлы и /api/ping, /api/data
+│   ├── utils.py                 вспомогательные функции (дата по ET)
+│   ├── scoring_periods.py       ScoringPeriods: соответствие даты и игрового периода ESPN
+│   ├── week_history.py          WeekHistory: статистика по дням и убранные игроки за неделю
+│   ├── game_results.py          Scoreboard, GameResults: соперники и счета матчей по дням
+│   ├── plan_store.py            PlanStore: чтение и запись планов в espn_plans.json
+│   ├── data_builder.py          PlannerDataBuilder: состав, вейверы, расписание, добавления, дни
+│   ├── http_server.py           PlannerHandler: статические файлы и /api/ping, /api/data, /api/plans
 │   └── app.py                   main(): ключи, сервер, открытие браузера
 ├── frontend/                    страница (чистый HTML/CSS/JS, без сборки)
 │   ├── index.html               разметка и порядок подключения скриптов
-│   ├── css/                     base · layout · table · controls · panels · player-stats
+│   ├── css/                     base · layout · table · controls · panels · player-stats · day-panel
 │   └── js/
 │       ├── config/              constants.js (лимиты, названия), matchups.js (календарь матчей лиги)
 │       ├── utils/               DateUtil, Html, SnapshotParser
@@ -58,33 +63,49 @@ bsr-planner/
 │       │   ├── LeagueCalendar   матчи лиги, подбор недель
 │       │   ├── Week             дни недели, «с какого дня» для добавления
 │       │   ├── Schedule         игры команд НХЛ по датам (ET)
-│       │   ├── LeagueData       состав, агенты, статистика, расписание из ESPN
+│       │   ├── LeagueData       состав, агенты, статистика, расписание, убранные игроки из ESPN
 │       │   ├── AcquisitionLimit лимит добавлений: 5/7 за игровой день
 │       │   ├── PlayerRules      в составе ли игрок в день, в IR ли
 │       │   ├── SlotCalculator   заполнение слотов, скамейка, вклад игрока
 │       │   ├── WeekPlan         план недели: добавить, убрать, IR, дата действия
-│       │   └── PlanSummary      итоговые числа и предупреждения
-│       ├── services/            LocalStore, Repositories, LiveApi, ManualSync, PlanMerger
-│       ├── ui/                  отрисовка: WeekTabs, SummaryTiles, RosterTable, FreeAgentList,
+│       │   ├── PlanSummary      итоговые числа и предупреждения
+│       │   └── DayTotals        итог за день как строка TOTALS в ESPN
+│       ├── services/            LocalStore, Repositories, LiveApi, ManualSync, PlanMerger,
+│       │                        PlanSync (файл планов espn_plans.json)
+│       ├── ui/                  отрисовка: WeekTabs, SummaryTiles, RosterTable, DayPanel, FreeAgentList,
 │       │                        PlayerStatsView, StatsToggle, SyncPanel
 │       ├── app/                 App (состояние и перерисовка), EventBinder (события)
 │       └── main.js              запуск
 ├── tools/bundle.py              сборка в один HTML (dist/planner.html)
 └── tests/
-    ├── test_backend.py          сервер, сборка данных, упаковка статистики (python3 -m unittest discover tests)
-    └── test_domain.js           слоты, лимит добавлений, план недели, слияние планов (node tests/test_domain.js)
+    ├── test_backend.py          сервер, сборка данных, планы, игровые периоды (python3 -m unittest discover tests)
+    └── test_domain.js           слоты, лимит добавлений, итоги дня, план недели, слияние планов (node tests/test_domain.js)
 ```
 
 ## Как это работает
 
-- **Данные.** `PlannerDataBuilder` собирает ответ из четырёх запросов к ESPN: состав с датами прихода игроков,
-  свободные агенты и вейверы (полевые и вратари, со статистикой), расписание команд НХЛ, счётчик добавлений.
-- **План.** Добавления, сбросы и перенос в IR хранятся в `localStorage` браузера отдельно по неделям. При обновлении
-  данных `PlanMerger` переносит план на свежий состав и сообщает, если игрока из плана забрала другая команда.
+- **Данные.** `PlannerDataBuilder` собирает ответ из нескольких запросов к ESPN: состав с датами прихода игроков,
+  свободные агенты и вейверы (полевые и вратари, со статистикой), расписание команд НХЛ, боксскоры по дням,
+  счётчик добавлений.
+- **План.** Добавления, сбросы и перенос в IR хранятся отдельно по неделям в `espn_plans.json` (и в `localStorage`
+  браузера как запасной вариант). Файл можно держать в OneDrive: планы одинаковы на всех компьютерах, изменения,
+  сделанные в другом месте, подхватываются при возврате в окно. При обновлении данных `PlanMerger` переносит план
+  на свежий состав и сообщает, если игрока из плана забрала другая команда.
 - **Даты действий.** Добавленный игрок считается с сегодняшнего дня (вейверы с завтрашнего), сброс и IR действуют с
   выбранного дня. Дату можно поменять кликом по дню в строке игрока. Расчёт идёт по целым дням по времени США (ET).
 - **Лимит добавлений.** 5/7 за каждый игровой день матча, округление вниз. Дни без игр (праздники) не считаются:
   21–27 декабря при четырёх игровых днях лимит равен 2.
+
+## Что добавлено в последних версиях
+
+- **Панель дня**: клик по дате в шапке (Пн30 и т.д.) раскрывает игроков с играми в этот день: соперник, счёт, статистика
+  матча (для будущих дней — сезонная), строка «Общая (TOTALS)» как в ESPN, отдельно для вратарей. Игроки на IR не
+  учитываются. Показываются три недели.
+- **Сортировка свободных агентов и вейверов** по сезонной статистике (GP, G, A, PTS … DEF; у вратарей GS … SV%).
+- **Раздельное раскрытие статов** в составе и в списке агентов.
+- **Убранные игроки** показываются зачёркнутыми «убран с …».
+- **Планы в файле `espn_plans.json`** для переноса между компьютерами.
+- Исправлено смещение дат игровых периодов, статистика за вчерашние матчи больше не пропадает.
 
 ## Как добавлять функции
 
@@ -97,18 +118,6 @@ bsr-planner/
 
 Скрипты подключаются обычными тегами `<script>` в `index.html`, порядок важен: сначала config и utils, потом domain,
 services, ui и в конце app и main.js.
-
-## Что добавлено в последних версиях
-
-- **Панель дня**: клик по дате в шапке (Пн30 и т.д.) раскрывает игроков с играми в этот день: соперник, счёт, статистика матча (для будущих дней — сезонная), строка «Общая (TOTALS)» как в ESPN, отдельно для вратарей. Игроки на IR не учитываются. Класс `ui/DayPanel.js`, итоги — `domain/DayTotals.js`. Показываются 3 недели.
-- **Сортировка свободных агентов и вейверов** по сезонной статистике (GP, G, A, PTS … DEF; у вратарей GS … SV%).
-- **Раскрытие статов** раздельно в составе и в списке агентов (контексты `r` / `f` в `ui/StatsToggle.js`).
-- **Убранные (dropped) игроки** показываются зачёркнутыми «убран с …» (`LeagueData.drops`).
-- **Планы в файле `espn_plans.json`** рядом с программой (`backend/plan_store.py`, `/api/plans`, `services/PlanSync.js`). Файл можно держать в OneDrive: планы одинаковы на разных компьютерах; при возврате в окно подхватываются изменения. localStorage остаётся запасным вариантом.
-- Исправлено смещение дат игровых периодов (`backend/scoring_periods.py`): статистика за вчерашние матчи больше не пропадает.
-
-Тесты: `python3 -m unittest discover tests` и `node tests/test_domain.js`. Сборка одного файла: `python3 tools/bundle.py` → `dist/planner.html`.
-
 
 ---
 
@@ -152,18 +161,49 @@ Neither suite touches the network or needs ESPN keys. A passing run ends with `O
 
 ```
 bsr-planner/
-├── run.py            entry point
-├── backend/          server side (Python, standard library only): settings, ESPN client, data builder,
-│                     scoring periods, week history, game results, plan store, HTTP server
-├── frontend/         the page (plain HTML/CSS/JS, no build step)
-│   └── js/           config · utils · data (built-in snapshot) · domain (logic without DOM) ·
-│                     services (storage, live API, plan file sync) · ui (rendering) · app (state, events)
-├── tools/bundle.py   builds one HTML file (dist/planner.html)
-└── tests/            test_backend.py (unittest), test_domain.js (node)
+├── run.py                       entry point
+├── backend/                     server side (Python, standard library only)
+│   ├── settings.py              Settings (league, team, port), constants, ET time zone
+│   ├── config_store.py          ConfigStore: reads and writes the keys in espn_config.json
+│   ├── espn_client.py           EspnClient: GET requests to ESPN, EspnError
+│   ├── stats_packer.py          StatsPacker: player stats in ESPN column order
+│   ├── utils.py                 helpers (ET date)
+│   ├── scoring_periods.py       ScoringPeriods: maps dates to ESPN scoring periods
+│   ├── week_history.py          WeekHistory: per-day stats and dropped players for the week
+│   ├── game_results.py          Scoreboard, GameResults: opponents and scores of games by day
+│   ├── plan_store.py            PlanStore: reads and writes plans in espn_plans.json
+│   ├── data_builder.py          PlannerDataBuilder: roster, waivers, schedule, acquisitions, days
+│   ├── http_server.py           PlannerHandler: static files and /api/ping, /api/data, /api/plans
+│   └── app.py                   main(): keys, server, opening the browser
+├── frontend/                    the page (plain HTML/CSS/JS, no build step)
+│   ├── index.html               markup and script order
+│   ├── css/                     base · layout · table · controls · panels · player-stats · day-panel
+│   └── js/
+│       ├── config/              constants.js (limits, names), matchups.js (league matchup calendar)
+│       ├── utils/               DateUtil, Html, SnapshotParser
+│       ├── data/snapshot.js     built-in ESPN data snapshot (works until the first sync)
+│       ├── domain/              logic without DOM
+│       │   ├── LeagueCalendar   league matchups, week selection
+│       │   ├── Week             days of the week, "from which day" for an add
+│       │   ├── Schedule         NHL team games by date (ET)
+│       │   ├── LeagueData       roster, free agents, stats, schedule, dropped players from ESPN
+│       │   ├── AcquisitionLimit acquisition limit: 5/7 per game day
+│       │   ├── PlayerRules      whether a player is on the roster / on IR on a given day
+│       │   ├── SlotCalculator   slot filling, bench, player contribution
+│       │   ├── WeekPlan         week plan: add, drop, IR, effective date
+│       │   ├── PlanSummary      totals and warnings
+│       │   └── DayTotals        day totals like ESPN's TOTALS row
+│       ├── services/            LocalStore, Repositories, LiveApi, ManualSync, PlanMerger,
+│       │                        PlanSync (plans file espn_plans.json)
+│       ├── ui/                  rendering: WeekTabs, SummaryTiles, RosterTable, DayPanel, FreeAgentList,
+│       │                        PlayerStatsView, StatsToggle, SyncPanel
+│       ├── app/                 App (state and re-rendering), EventBinder (events)
+│       └── main.js              startup
+├── tools/bundle.py              builds one HTML file (dist/planner.html)
+└── tests/
+    ├── test_backend.py          server, data building, plans, scoring periods (python3 -m unittest discover tests)
+    └── test_domain.js           slots, acquisition limit, day totals, week plan, plan merging (node tests/test_domain.js)
 ```
-
-Scripts are plain `<script>` tags in `frontend/index.html`; order matters: config and utils first, then domain,
-services, ui, and finally app and main.js.
 
 ## How it works
 
@@ -171,7 +211,8 @@ services, ui, and finally app and main.js.
   waivers (skaters and goalies, with stats), NHL team schedules, per-day box scores, the acquisition counter.
 - **Plan.** Adds, drops and IR moves are stored per week in `espn_plans.json` (and in the browser's `localStorage`
   as a fallback). The file can live in OneDrive so plans are the same on every computer; changes made elsewhere are
-  picked up when the window regains focus. On refresh, `PlanMerger` carries the plan over to the new roster.
+  picked up when the window regains focus. On refresh, `PlanMerger` carries the plan over to the new roster and
+  reports if a planned player was claimed by another team.
 - **Action dates.** An added player counts from today (waiver claims from tomorrow); drops and IR apply from the
   chosen day, which can be changed by clicking a day in the player's row. Calculations use whole days in US Eastern time.
 - **Acquisition limit.** 5/7 per game day of the matchup, rounded down; days without games (holidays) don't count:
@@ -179,14 +220,14 @@ services, ui, and finally app and main.js.
 
 ## Recent features
 
-- **Day panel**: click a date in the header to list the players with games that day: opponent, score, game stats
-  (season stats for future days), and an ESPN-style "TOTALS" row, with goalies separate. IR players are excluded.
-  Three weeks are shown.
+- **Day panel**: click a date in the header (Mon 30, etc.) to list the players with games that day: opponent, score,
+  game stats (season stats for future days), and an ESPN-style "TOTALS" row, with goalies separate. IR players are
+  excluded. Three weeks are shown.
 - **Free agent / waiver sorting** by season stats (GP, G, A, PTS … DEF; goalies GS … SV%).
 - **Separate stats expansion** for the roster and the free-agent list.
-- **Dropped players** are shown struck through ("убран с …").
+- **Dropped players** are shown struck through ("убран с …", i.e. "dropped from …").
 - **Plans in `espn_plans.json`** for syncing between computers.
-- Fixed scoring-period date offset, so stats for yesterday's games no longer go missing.
+- Fixed the scoring-period date offset, so stats for yesterday's games no longer go missing.
 
 ## Adding features
 
@@ -196,3 +237,6 @@ services, ui, and finally app and main.js.
 | Tables and tiles appearance | `frontend/js/ui/` and `frontend/css/` |
 | New ESPN data | `backend/data_builder.py` (server) and `LeagueData.apply` (page) |
 | Next season's matchup calendar | `frontend/js/config/matchups.js` and `backend/settings.py` (season) |
+
+Scripts are plain `<script>` tags in `index.html`; order matters: config and utils first, then domain, services, ui,
+and finally app and main.js.
