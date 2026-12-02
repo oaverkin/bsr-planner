@@ -1,0 +1,18 @@
+/* Оформление в стиле DOS: синий экран, двойные рамки, моноширинный шрифт, серые кнопки с тенью */
+:root{
+  --bg:#0000AA; --panel:#0000AA; --ink:#FFFFFF; --muted:#55FFFF; --line:#5555FF;
+  --game:#00AA00; --chg:#AA5500; --amber:#FFFF55; --amber-soft:#AA5500;
+  --warn:#FFFFFF; --warn-soft:#AA0000; --good:#55FF55;
+  --sans:"Perfect DOS VGA 437","Px437 IBM VGA8",ui-monospace,"Cascadia Mono",Consolas,"Courier New",monospace; --mono:var(--sans);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+html,body{background:#0000AA}
+body{color:#fff;font:15px/1.3 var(--sans);-webkit-font-smoothing:none;padding:14px;min-height:100%}
+h1{font-size:20px;margin:0 0 4px;font-weight:700;letter-spacing:.02em;color:#FFFF55;text-transform:uppercase}
+h1::after{content:"_";animation:dosblink 1s steps(1) infinite}
+@keyframes dosblink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){h1::after{animation:none}}
+h2{font-size:14px;color:#000;background:#AAAAAA;display:inline-block;padding:0 10px;margin:-26px 0 12px;letter-spacing:.04em;font-weight:400;position:relative;text-transform:uppercase}
+.sub{color:#55FFFF;margin:0 0 14px}

@@ -1,0 +1,78 @@
+# Repository guidance
+
+## Runtime and commands
+
+- Requires Python 3.8+ for the server; Node.js is used only by the frontend-domain test suite.
+- The backend uses only the Python standard library. There is no package manifest, package-manager install step, or JavaScript build system.
+- Start the app from the repository root:
+  ```powershell
+  python run.py
+  ```
+  The server opens `http://127.0.0.1:8765/` and prompts for ESPN cookies when `espn_config.json` is absent. Stop it with `Ctrl+C`.
+- Run the complete backend suite:
+  ```powershell
+  python -W ignore -m unittest discover tests
+  ```
+- Run one backend test or test class with unittest selectors:
+  ```powershell
+  python -m unittest tests/test_backend.py -k test_build
+  python -m unittest tests/test_backend.py -k BuilderTest
+  ```
+- Run the complete frontend-domain suite:
+  ```powershell
+  node tests/test_domain.js
+  ```
+- Build the standalone HTML artifact:
+  ```powershell
+  python tools/bundle.py
+  python tools/bundle.py out.html
+  ```
+  The default output is `dist/planner.html`, which is git-ignored. It is generated from `frontend/index.html`; do not edit the bundle as source.
+- There is no configured lint command or Node/Python package script.
+
+## Architecture
+
+The project is a Python/vanilla-JavaScript local web app. It intentionally reads ESPN data and never submits lineup or roster changes.
+
+- `run.py` is the entry point; `backend/app.py` loads settings, starts the HTTP server, and opens the browser.
+- `backend/settings.py` owns project paths and ESPN/league constants. `backend/config_store.py` stores private cookies in the git-ignored `espn_config.json`.
+- `backend/espn_client.py` makes read-only ESPN HTTP requests. `backend/data_builder.py` combines roster, free-agent, schedule, transaction, and game-result data into the JSON consumed by the page.
+- `backend/http_server.py` exposes `/api/ping`, `/api/data`, and `/api/plans`, and serves `frontend/`. Plan writes require localhost and the `X-BSR: 1` header.
+- `backend/plan_store.py` atomically reads/writes `espn_plans.json`; this file is git-ignored and is the cross-window/cross-computer plan source in live mode.
+- `frontend/index.html` defines both the DOM and the exact script/style load order. There is no module bundler or transpiler.
+- `frontend/js/domain/` contains framework-free calculations. `frontend/js/services/` manages local storage, live/manual sync, and plan merging. `frontend/js/ui/` and `frontend/js/app/` render and coordinate the page.
+- `frontend/js/data/snapshot.js` is a bundled fallback snapshot used before live/manual synchronization.
+- `tools/bundle.py` is the build step: it replaces CSS and JS references in `frontend/index.html` with inline contents.
+
+The browser can run in two modes:
+
+- Live mode uses `/api/data` and `/api/plans` from the local Python server.
+- Standalone mode uses the bundled HTML and manual snapshot pasted through `frontend/js/services/ManualSync.js`.
+
+Keep both modes working when changing the data contract or sync flow.
+
+## Data and calculation conventions
+
+- Dates used by schedule and action calculations are Eastern Time dates (`America/New_York`). Use `backend.settings.ET` or `frontend/js/utils/DateUtil.js`; do not substitute host-local dates.
+- The `LeagueCalendar`, `Week`, `AcquisitionLimit`, `SlotCalculator`, `PlayerRules`, `WeekPlan`, `PlanSummary`, and `DayTotals` classes are the core weekly-plan model. Put calculation logic in `frontend/js/domain/`, not UI classes.
+- The current league setup is 9 F, 6 D, 2 UTIL, 2 G, 2 IR, and 24 active roster slots. Acquisition rules also depend on matchup game days, not calendar days.
+- ESPN data is often represented by numeric IDs and compact arrays. In the frontend, verify the existing row layouts and column contracts in `LeagueData`, `StatsPacker` output, `PlanMerger`, and `DayTotals` before changing payload fields.
+- `StatsPacker` preserves ESPN's skater/goalie stat-column order. Player-stat arrays are positional: update both the packer labels/constants and consumers together.
+- `PlannerDataBuilder.build()` is the server payload source. Optional week-history/game-result failures are intentionally converted to empty defaults, while required roster/team failures raise `EspnError`.
+- ESPN and public NHL requests must remain read-only. Do not alter the HTTP client to perform mutations or log credentials.
+
+## Frontend extension patterns
+
+- Add scripts to `frontend/index.html` in dependency order: config/utilities, snapshot/domain, services, UI, app, then `main.js`. The Node test suite in `tests/test_domain.js` also explicitly loads a subset of files with `new Function(...)`; update that load list when adding domain or service classes used by the suite.
+- Global browser classes are used directly rather than ES modules. Preserve names and expose them consistently from the script file.
+- UI rendering is state-first: `App` owns the current week, live state, plans, and data; domain objects calculate derived values; UI classes render into existing DOM IDs.
+- Plans are keyed by Monday ISO date and deserialize through `PlanRepository`/`WeekPlan.fromJSON`. Local storage keys are centralized in `STORAGE_KEYS`; live file sync is coordinated by `PlanSync`.
+- Plan synchronization must merge with fresh roster data rather than blindly replacing plans. Use `PlanMerger` and preserve its user-facing report set for removed, newly available, or dropped players.
+- `LeagueData.apply()` and `LeagueData.isValid()` define compatibility with snapshots and manual/live payloads. Bump or validate these contracts together when payload shape changes.
+- Keep CSS changes in the existing CSS area: `css/base.css`, `layout.css`, `table.css`, `controls.css`, `panels.css`, `player-stats.css`, or `day-panel.css`.
+
+## Tests
+
+- Backend tests in `tests/test_backend.py` use fake ESPN clients and in-process HTTP servers, so they do not require network access or ESPN cookies.
+- Frontend tests in `tests/test_domain.js` concatenate selected plain-JavaScript files and execute them without a browser or DOM. Add focused cases beside the existing `test(...)` blocks.
+- Both suites should remain offline and deterministic. Preserve the Eastern-Time and scoring-period fixtures when changing date behavior.

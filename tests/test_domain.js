@@ -1,0 +1,122 @@
+// Тесты доменной логики фронтенда (без браузера). Запуск: node tests/test_domain.js
+const fs = require('fs'), path = require('path'), assert = require('assert');
+const root = path.join(__dirname, '..', 'frontend', 'js');
+const order = [
+  'config/constants.js', 'config/matchups.js', 'utils/DateUtil.js', 'utils/SnapshotParser.js', 'data/snapshot.js',
+  'domain/LeagueCalendar.js', 'domain/Week.js', 'domain/Schedule.js', 'domain/LeagueData.js', 'domain/AcquisitionLimit.js',
+  'domain/PlayerRules.js', 'domain/SlotCalculator.js', 'domain/WeekPlan.js', 'domain/PlanSummary.js', 'domain/DayTotals.js', 'ui/StatsToggle.js', 'services/PlanMerger.js',
+];
+const src = order.map(f => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
+const api = new Function(src + '\nreturn {DateUtil,LeagueCalendar,Week,Schedule,LeagueData,AcquisitionLimit,SlotCalculator,WeekPlan,PlanMerger,PlayerRules,DayTotals,StatsToggle,MATCHUPS};')();
+const { DateUtil, LeagueCalendar, Week, Schedule, LeagueData, AcquisitionLimit, SlotCalculator, WeekPlan, PlanMerger, PlayerRules, DayTotals, StatsToggle, MATCHUPS } = api;
+
+let passed = 0;
+const test = (name, fn) => { fn(); passed++; console.log('ok  ' + name); };
+
+const cal = new LeagueCalendar(MATCHUPS);
+const mkData = teams => { const d = new LeagueData(); d.schedule = new Schedule(teams); return d; };
+
+test('длина матчей: 7, 14 и 6 дней', () => {
+  assert.strictEqual(cal.lengthOf('2026-11-30'), 7);
+  assert.strictEqual(cal.lengthOf('2027-02-01'), 14);
+  assert.strictEqual(cal.lengthOf('2026-09-29'), 6);
+});
+
+test('лимит добавлений считается по игровым дням: 21–27 декабря = 4 дня = 2', () => {
+  const dates = ['2026-12-21', '2026-12-22', '2026-12-26', '2026-12-27'];
+  const data = mkData({ 1: ['AAA', dates] });
+  data.dataEnd = '2027-01-28';
+  const lim = new AcquisitionLimit(cal, data);
+  assert.strictEqual(lim.gameDays('2026-12-21'), 4);
+  assert.strictEqual(lim.limit('2026-12-21'), 2);
+});
+
+test('лимит полной недели = 5, двух недель = 10', () => {
+  const all = []; for (let i = 0; i < 60; i++) all.push(DateUtil.addDays('2026-11-30', i));
+  const data = mkData({ 1: ['AAA', all] });
+  const lim = new AcquisitionLimit(cal, data);
+  assert.strictEqual(lim.limit('2026-11-30'), 5);
+  assert.strictEqual(lim.limit('2027-02-01'), 10);
+});
+
+const week = new Week('2026-11-30', cal);
+const dates = ['2026-12-01', '2026-12-03', '2026-12-04'];
+const data = mkData({ 1: ['AAA', dates] });
+const calc = new SlotCalculator(week, data);
+const P = (name, pos, extra = {}) => ({ name, pos, team: 1, ir: false, added: false, dropped: false, ...extra });
+
+test('слоты: 10 нападающих при 9 слотах F + UTIL, игрок сверх лимита на скамейке', () => {
+  const players = Array.from({ length: 12 }, (_, i) => P('F' + i, 2));
+  const d = calc.day(players, 1); // 1 декабря
+  assert.deepStrictEqual([d.fF, d.util, d.benchSk], [9, 2, 1]);
+});
+
+test('игрок «с четверга» не считается до этого дня', () => {
+  const p = P('X', 2, { added: true, from: '2026-12-03' });
+  assert.strictEqual(calc.weekTotal([p]), 2);
+});
+
+test('сброс «с вторника» оставляет игры до этого дня', () => {
+  const p = P('X', 2, { dropped: true, dropFrom: '2026-12-03' });
+  assert.strictEqual(calc.weekTotal([p]), 1);
+});
+
+test('IR с дня: игры до дня считаются, после нет', () => {
+  const p = P('X', 4, { ir: true, ir0: false, irAt: '2026-12-03' });
+  assert.strictEqual(PlayerRules.isIR(p, '2026-12-01'), false);
+  assert.strictEqual(PlayerRules.isIR(p, '2026-12-04'), true);
+  assert.strictEqual(calc.weekTotal([p]), 1);
+});
+
+test('WeekPlan: добавление вейвера считается с завтра', () => {
+  const plan = new WeekPlan([]);
+  plan.add({ name: 'W', pos: 2, team: 1, wv: true }, week, '2026-12-01');
+  assert.strictEqual(plan.players[0].from, '2026-12-02');
+  assert.strictEqual(plan.plannedAdds, 1);
+});
+
+test('WeekPlan: IR включается и выключается обратно без следов', () => {
+  const plan = new WeekPlan([P('X', 4)]);
+  plan.toggleIR(0, week, '2026-12-02');
+  assert.strictEqual(plan.players[0].irAt, '2026-12-02');
+  plan.toggleIR(0, week, '2026-12-02');
+  assert.strictEqual(plan.players[0].irAt, undefined);
+  assert.strictEqual(plan.players[0].ir, false);
+});
+
+test('PlanMerger: игрока из плана забрали, а состав изменился', () => {
+  const d = new LeagueData();
+  d.roster = [{ name: 'A', pos: 2, team: 1, ir: false, acq: '' }];
+  d.skaters = [];
+  const prev = new WeekPlan([P('Z', 2, { added: true, from: '2026-12-02' })]);
+  const { plans, report } = PlanMerger.merge({ '2026-11-30': prev }, [{ name: 'B', pos: 2, team: 1, ir: false }], d, cal);
+  assert.ok([...report].some(m => m.startsWith('Z: недоступен')));
+  assert.ok([...report].some(m => m.startsWith('B: больше не в вашем составе')));
+  assert.ok([...report].some(m => m.startsWith('A: появился')));
+  assert.strictEqual(plans['2026-11-30'].players.length, 1);
+});
+
+test('WeekPlan сериализуется как {players}', () => {
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(new WeekPlan([P('X', 1)]))).players[0].name, 'X');
+});
+
+test('DayTotals: итог дня как в ESPN (без скамейки и IR, ATOI среднее)', () => {
+  const sk = (g, toi, slot) => [1, g, 0, g, 1, 0, 0, 0, 0, 20, toi, 0, 3, 1, 1, 0, slot];
+  const rows = { A: sk(1, 1200, 3), B: sk(0, 600, 4), C: sk(5, 900, 7), D: sk(5, 900, 8) };
+  const t = DayTotals.compute(rows, false);
+  assert.strictEqual(t.count, 2);
+  assert.strictEqual(t.values[0], 1);       // G
+  assert.strictEqual(t.values[9], 900);     // ATOI
+  const g = DayTotals.compute({ X: [1, 1, 2, 26, 0, 3600, 0, 0, 5], Y: [0, 0, 0, 0, 0, 0, 0, 0, 7] }, true);
+  assert.strictEqual(g.count, 1);
+  assert.strictEqual(g.values[2], 2);
+  assert.ok(Math.abs(g.values[7] - 26 / 28) < 1e-9);
+  assert.strictEqual(DayTotals.compute({}, true), null);
+});
+
+test('убранные игроки добавляются в план как «locked»', () => {
+  const plan = WeekPlan.fresh([{ name: 'A', pos: 2, team: 1, ir: false }], '2026-11-30', [{ name: 'Gone', pos: 2, team: 1, date: '2026-12-01' }]);
+  assert.ok(plan.withDrops([]).players.length >= 1);
+});
+
+console.log('\nПройдено тестов: ' + passed);

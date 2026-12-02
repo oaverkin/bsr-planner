@@ -1,0 +1,149 @@
+// Главный класс: хранит состояние (данные, неделя, план) и перерисовывает интерфейс.
+class App {
+  constructor() {
+    this.today = DateUtil.todayET();
+    this.calendar = new LeagueCalendar(MATCHUPS);
+    this.data = LeagueData.fromSnapshot();
+    this.limits = new AcquisitionLimit(this.calendar, this.data);
+    this.planRepo = new PlanRepository();
+    this.syncRepo = new SyncRepository();
+    this.liveApi = new LiveApi();
+    this.planSync = new PlanSync(this);
+    this.dayPanel = new DayPanel(this);
+    this.statsToggle = new StatsToggle();
+    this.live = false;
+
+    this.weekTabs = new WeekTabs(this);
+    this.tiles = new SummaryTiles();
+    this.warnings = new WarningsBox();
+    this.roster = new RosterTable(this);
+    this.agents = new FreeAgentList(this);
+    this.syncPanel = new SyncPanel(this);
+
+    this.weeks = [];
+    this.rosterShown = [];
+    this.agentsShown = [];
+    this._restore();
+  }
+
+  /** Данные из прошлой синхронизации и сохранённые планы. */
+  _restore() {
+    this._pickWeeks();
+    const saved = this.syncRepo.load();
+    if (saved) { this.data.apply(saved); this._pickWeeks(); }
+    this.plans = this.planRepo.load();
+    this.setWeek(this.defaultWeekStart());
+    this.plan = this.planFor(this.week.start);
+  }
+
+  /** Убранные на этой неделе игроки, которых нет в составе. */
+  dropsFor(start) { return this.data.dropsFor(start, this.calendar.end(start)); }
+
+  /** План недели: сохранённый или свежий из текущего состава, с убранными за неделю игроками. */
+  planFor(start) {
+    const drops = this.dropsFor(start);
+    return (this.plans[start] || WeekPlan.fresh(this.data.roster, start, drops)).withDrops(drops);
+  }
+
+  /** Подменяет все планы (например, прочитанные из файла) и пересчитывает текущий. */
+  replacePlans(plans) {
+    this.plans = plans;
+    this.plan = this.planFor(this.week.start);
+  }
+
+  _pickWeeks() { this.weeks = this.calendar.weeksFrom(this.today, WEEKS_SHOWN, this.data.dataEnd); }
+
+  defaultWeekStart() { return this.calendar.weekContaining(this.today, this.weeks) || this.weeks[0]; }
+
+  setWeek(start) {
+    this.week = new Week(start, this.calendar);
+    this.calc = new SlotCalculator(this.week, this.data);
+  }
+
+  // --- действия ---
+  switchWeek(start) {
+    this.plans[this.week.start] = this.plan;
+    this.setWeek(start);
+    this.plan = this.planFor(start);
+    this.render();
+  }
+
+  resetPlan() {
+    this.plan = WeekPlan.fresh(this.data.roster, this.week.start, this.dropsFor(this.week.start));
+    this.render();
+  }
+
+  /** Принимает данные ESPN и переносит на них план. Возвращает Set сообщений об изменениях. */
+  applySyncData(d, auto) {
+    if (!LeagueData.isValid(d)) {
+      throw new Error('В данных не хватает полей или они от старой версии скрипта, скопируйте скрипт заново');
+    }
+    const prevRoster = this.data.roster;
+    const prevPlans = { ...this.plans, [this.week.start]: this.plan };
+    this.data.apply(d);
+    this._pickWeeks();
+    const { plans, report } = PlanMerger.merge(prevPlans, prevRoster, this.data, this.calendar);
+    this.plans = plans;
+    this.setWeek(this.weeks.includes(this.week.start) ? this.week.start : this.defaultWeekStart());
+    this.plan = this.planFor(this.week.start);
+    this.syncRepo.save(d);
+    this.syncPanel.showReport(report, auto);
+    this.syncPanel.showSynced(d.ts);
+    this.render();
+    return report;
+  }
+
+  async liveSync(auto) {
+    this.syncPanel.setBusy(true);
+    try {
+      this.applySyncData(await this.liveApi.fetchData(), auto);
+    } catch (e) {
+      this.syncPanel.showError(e.message);
+    } finally {
+      this.syncPanel.setBusy(false);
+    }
+  }
+
+  /** Если страница открыта через локальную программу, включает живую синхронизацию. */
+  async detectLive() {
+    if (!(await this.liveApi.isAvailable())) return;
+    this.live = true;
+    try { await this.planSync.load(true); } catch (e) { this.syncPanel.showPlansInfo('Файл планов недоступен: ' + e.message, true); }
+    this.render();
+    this.liveSync(false);
+    setInterval(() => this.liveSync(true), AUTO_SYNC_MS);
+    this.planSync.watch();
+  }
+
+  // --- отрисовка ---
+  render() {
+    Html.byId('title').textContent = this.week.title;
+    this.weekTabs.render();
+    const summary = new PlanSummary(this.plan, this.calc, this.limits, this.today);
+    this.tiles.render(summary);
+    this.warnings.render(summary);
+    this.rosterShown = this.roster.render(summary);
+    this.agentsShown = this.agents.render();
+    this.statsToggle.updateAllButtons(this.rosterShown, this.agentsShown);
+    this.save();
+  }
+
+  /** Перерисовывает только список агентов (фильтры). */
+  renderAgents() {
+    this.agentsShown = this.agents.render();
+    this.statsToggle.updateAllButtons(this.rosterShown, this.agentsShown);
+  }
+
+  save() {
+    this.plans[this.week.start] = this.plan;
+    this.planRepo.save(this.plans);
+    this.planSync.push();
+  }
+
+  start() {
+    this.syncPanel.initManual();
+    if (this.data.timestamp) this.syncPanel.showStoredTime(this.data.timestamp);
+    this.render();
+    this.detectLive();
+  }
+}

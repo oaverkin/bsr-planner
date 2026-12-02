@@ -1,0 +1,89 @@
+"""Локальный HTTP-сервер: отдаёт файлы frontend/, данные ESPN по /api/data и планы по /api/plans."""
+import json
+import mimetypes
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from .espn_client import EspnError
+from .plan_store import MAX_BYTES, PlanStore
+from .settings import FRONTEND_DIR
+
+ALLOWED_HOSTS = ('127.0.0.1', 'localhost')
+
+
+class PlannerHandler(BaseHTTPRequestHandler):
+    builder = None          # PlannerDataBuilder, задаётся при создании сервера
+    plans = None            # PlanStore
+    static_dir = FRONTEND_DIR
+
+    def log_message(self, *a):
+        pass
+
+    # --- ответы ---
+    def _send(self, code, body, ctype):
+        data = body.encode('utf-8') if isinstance(body, str) else body
+        self.send_response(code)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _json(self, code, obj):
+        self._send(code, json.dumps(obj, ensure_ascii=False), 'application/json; charset=utf-8')
+
+    # --- маршруты ---
+    def do_GET(self):
+        host = (self.headers.get('Host') or '').split(':')[0]
+        if host not in ALLOWED_HOSTS:
+            return self._send(403, 'forbidden', 'text/plain')
+        path = self.path.split('?')[0]
+        if path == '/api/ping':
+            return self._json(200, {'live': True})
+        if path == '/api/data':
+            return self._api_data()
+        if path == '/api/plans':
+            plans, mtime = self.plans.read()
+            return self._json(200, {'plans': plans, 'mt': mtime, 'file': self.plans.path})
+        return self._static(path)
+
+    def do_POST(self):
+        host = (self.headers.get('Host') or '').split(':')[0]
+        # заголовок X-BSR заставляет браузер делать предзапрос, так что чужие сайты записать планы не смогут
+        if host not in ALLOWED_HOSTS or self.headers.get('X-BSR') != '1':
+            return self._send(403, 'forbidden', 'text/plain')
+        if self.path.split('?')[0] != '/api/plans':
+            return self._send(404, 'not found', 'text/plain')
+        try:
+            n = int(self.headers.get('Content-Length') or 0)
+            if not 0 < n <= MAX_BYTES:
+                raise ValueError('размер')
+            mtime = self.plans.write(json.loads(self.rfile.read(n).decode('utf-8')))
+        except (ValueError, OSError) as e:
+            return self._json(400, {'error': 'Не удалось сохранить планы: %s' % e})
+        self._json(200, {'mt': mtime})
+
+    def _api_data(self):
+        try:
+            self._json(200, self.builder.build())
+        except EspnError as e:
+            self._json(502, {'error': str(e)})
+        except Exception as e:
+            self._json(500, {'error': 'Ошибка обработки данных: %s' % e})
+
+    def _static(self, path):
+        rel = 'index.html' if path in ('/', '') else path.lstrip('/')
+        full = os.path.realpath(os.path.join(self.static_dir, rel))
+        root = os.path.realpath(self.static_dir)
+        if not full.startswith(root + os.sep) or not os.path.isfile(full):
+            return self._send(404, 'not found', 'text/plain')
+        ctype = mimetypes.guess_type(full)[0] or 'application/octet-stream'
+        if ctype.startswith('text/') or ctype in ('application/javascript',):
+            ctype += '; charset=utf-8'
+        with open(full, 'rb') as f:
+            self._send(200, f.read(), ctype)
+
+
+def make_server(builder, port, host='127.0.0.1', plans=None):
+    handler = type('BoundHandler', (PlannerHandler,), {'builder': builder, 'plans': plans or PlanStore()})
+    return ThreadingHTTPServer((host, int(port)), handler)

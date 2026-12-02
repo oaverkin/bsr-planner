@@ -1,0 +1,63 @@
+"""Клиент ESPN: только GET-запросы, ничего не изменяет на сайте."""
+import json
+import urllib.error
+import urllib.request
+
+from .settings import ESPN_API, Settings
+
+
+class EspnError(Exception):
+    """Понятная пользователю ошибка обращения к ESPN."""
+
+
+class EspnClient:
+    def __init__(self, settings: Settings, timeout=30):
+        self.s = settings
+        self.timeout = timeout
+        self.base = ESPN_API.format(season=settings.season)
+        self.league = '%s/segments/0/leagues/%s' % (self.base, settings.league_id)
+
+    def get(self, url, filt=None):
+        headers = {
+            'Cookie': 'espn_s2=%s; SWID=%s' % (self.s.espn_s2, self.s.swid),
+            'Accept': 'application/json',
+            'User-Agent': 'Mozilla/5.0',
+        }
+        if filt is not None:
+            headers['x-fantasy-filter'] = json.dumps(filt)
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                raise EspnError('ESPN отклонил ключи (%d). Обновите espn_s2 и SWID: удалите espn_config.json '
+                                'и запустите программу заново.' % e.code)
+            raise EspnError('ESPN ответил ошибкой %d.' % e.code)
+        except urllib.error.URLError as e:
+            raise EspnError('Нет связи с ESPN: %s' % e.reason)
+
+    # --- конкретные запросы ---
+    def team_roster(self):
+        return self.get('%s?forTeamId=%s&view=mRoster&view=mTeam&view=mStatus' % (self.league, self.s.team_id))
+
+    def free_agents(self, slot_ids, limit):
+        f = {'players': {'filterStatus': {'value': ['FREEAGENT', 'WAIVERS']},
+                         'filterSlotIds': {'value': slot_ids},
+                         'sortPercOwned': {'sortPriority': 1, 'sortAsc': False},
+                         'limit': limit, 'offset': 0}}
+        return self.get('%s?view=kona_player_info' % self.league, filt=f)
+
+    def pro_schedule(self):
+        return self.get('%s?view=proTeamSchedules_wl' % self.base)
+
+    def box_score(self, scoring_period):
+        """Составы матчей лиги на игровой день; у игроков есть статистика за этот день."""
+        return self.get('%s?view=mBoxscore&scoringPeriodId=%d' % (self.league, scoring_period))
+
+    def transactions(self, scoring_period):
+        return self.get('%s?view=mTransactions2&scoringPeriodId=%d' % (self.league, scoring_period))
+
+    def players_by_ids(self, ids):
+        f = {'players': {'filterIds': {'value': list(ids)}}}   # без limit: ESPN требует к нему сортировку
+        return self.get('%s?view=kona_player_info' % self.league, filt=f)

@@ -1,0 +1,71 @@
+// Данные лиги: расписание, состав, свободные агенты, статистика, сделанные добавления.
+class LeagueData {
+  constructor() {
+    this.schedule = new Schedule({});
+    this.roster = [];
+    this.skaters = [];
+    this.goalies = [];
+    this.stats = {};
+    this.acq = { cur: null, used: {} };
+    this.drops = [];        // убранные на этой неделе: { name, pos, team, date }
+    this.dayStats = {};     // { дата: { имя: [статы за день..., слот] } }
+    this.games = {};        // { команда: { дата: [соперник, дома, id игры, состояние, голы свои, чужие, OT/SO] } }
+    this.dataEnd = DEFAULT_DATA_END;
+    this.timestamp = null;
+  }
+
+  /** Встроенный снимок (data/snapshot.js), пока нет синхронизации. */
+  static fromSnapshot() {
+    const d = new LeagueData();
+    d.schedule = new Schedule(SNAPSHOT_TEAMS);
+    d.roster = SnapshotParser.roster(SNAPSHOT_ROSTER);
+    d.skaters = SnapshotParser.freeAgents(SNAPSHOT_SKATERS);
+    d.goalies = SnapshotParser.freeAgents(SNAPSHOT_GOALIES);
+    d.stats = SnapshotParser.stats(SNAPSHOT_STATS);
+    d.acq = SNAPSHOT_ACQ;
+    d.drops = SnapshotParser.drops(SNAPSHOT_DROPS);
+    return d;
+  }
+
+  /** Есть ли в присланных данных все нужные поля. */
+  static isValid(d) {
+    return !!(d && d.roster && d.sk && d.g && d.teams && d.start);
+  }
+
+  /** Подставляет данные ESPN (формат ответа сервера или консольного скрипта). */
+  apply(d) {
+    this.schedule = new Schedule(d.teams);
+    this.stats = d.st || {};
+    this.roster = d.roster.map(a => ({ name: a[0], pos: +a[1], team: +a[2], ir: !!a[3], acq: a[4] || '' }));
+    const agent = a => ({ name: a[0], pos: +a[1], team: +a[2], own: +a[3], inj: a[4], wv: !!a[5] });
+    this.skaters = d.sk.map(agent);
+    this.goalies = d.g.map(agent);
+    this.dataEnd = DateUtil.addDays(d.start, FORECAST_DAYS - 1);
+    if (d.acq && d.acq.cur != null) this.acq = { cur: d.acq.cur, used: d.acq.used || {} };
+    this.drops = (d.dr || []).map(a => ({ name: a[0], pos: +a[1], team: +a[2], date: a[3] }));
+    this.dayStats = d.ds || {};
+    this.games = d.gm || {};
+    this.timestamp = d.ts || null;
+  }
+
+  /** Убранные в течение недели игроки, которых уже нет в составе: «призраки» для учёта сыгранных дней. */
+  dropsFor(weekStart, weekEnd) {
+    const onRoster = new Set(this.roster.map(r => r.name));
+    return this.drops
+      .filter(x => x.date >= weekStart && x.date <= weekEnd && !onRoster.has(x.name))
+      .map(x => ({ name: x.name, pos: x.pos, team: x.team, ir: false, ir0: false, added: false, dropped: true, dropFrom: x.date, locked: true }));
+  }
+
+  /** Игра команды в день: [соперник, дома, id игры, состояние, голы свои, чужие, OT/SO] или undefined. */
+  gameOf(team, iso) { return (this.games[team] || {})[iso]; }
+
+  /** Свободный агент по имени (полевой или вратарь). */
+  findAvailable(name) {
+    return [...this.skaters, ...this.goalies].find(x => x.name === name);
+  }
+
+  /** День без игр у всех команд внутри периода, для которого есть расписание (праздник). */
+  isOffDay(iso, firstWeekStart) {
+    return iso <= this.dataEnd && iso >= firstWeekStart && !this.schedule.hasAnyGame(iso);
+  }
+}

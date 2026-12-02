@@ -1,0 +1,27 @@
+table{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:2px 6px;border:1px solid #5555FF;text-align:center;white-space:nowrap}
+th{background:#AAAAAA;color:#000;font-weight:400;font-size:14px;padding:3px 6px;border-color:#000}
+th small{display:block;color:#000;font-size:12px;font-weight:400}
+th.past{color:#555}
+td.name,th.name{text-align:left}
+td.name{min-width:150px}
+tbody tr:hover td:not(.g){background:#0000CC}
+tr.sect td{background:#00AAAA;color:#000;padding:1px 8px;font-size:14px;text-align:left}
+td.g{background:#00AA00;color:#fff;font-weight:700}
+tr.dropped td.name,tr.dropped td.pos,tr.dropped td.tm{text-decoration:line-through;color:#AAAAAA}
+tr.added td:not(.g){background:#AA5500}
+tr.added td.name{color:#FFFF55}
+tr.ir td{color:#AAAAAA}
+td.pos{color:#55FFFF}
+.tag{display:inline-block;font-size:11px;padding:0 4px;margin-left:6px;background:#00AA00;color:#fff}
+.tag.w{background:#FFFF55;color:#000}
+.tag.d{background:#5555FF;color:#fff}
+.tag.r{background:#AA5500;color:#fff}
+td.gx{background:repeating-linear-gradient(45deg,#0000AA 0 3px,#000066 3px 6px)!important;color:#7777FF!important}
+td.clk{cursor:pointer}
+td.name{white-space:normal}
+td.name .tag{white-space:nowrap}
+td.clk:hover{outline:2px solid #FFFF55;outline-offset:-2px}
+.tag.i{background:#AA0000;color:#fff}
+.num{color:#FFFF55}
+.neg{color:#FF5555} .pos{color:#55FF55}

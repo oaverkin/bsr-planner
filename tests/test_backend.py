@@ -1,0 +1,185 @@
+"""Тесты серверной части на подменённом клиенте ESPN (без сети). Запуск: python3 -m unittest discover tests"""
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta
+from backend.data_builder import PlannerDataBuilder  # noqa: E402
+from backend.espn_client import EspnError  # noqa: E402
+from backend.game_results import GameResults  # noqa: E402
+from backend.http_server import make_server  # noqa: E402
+from backend.plan_store import PlanStore  # noqa: E402
+from backend.scoring_periods import ScoringPeriods  # noqa: E402
+from backend.settings import ET  # noqa: E402
+from backend.settings import Settings  # noqa: E402
+from backend.stats_packer import StatsPacker  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+NOW_MS = int(time.time() * 1000)
+
+
+class FakeClient:
+    def team_roster(self):
+        return {'status': {'currentMatchupPeriod': 10, 'latestScoringPeriod': 64}, 'teams': [
+            {'id': 7, 'roster': {'entries': []}},
+            {'id': 8, 'transactionCounter': {'matchupAcquisitionTotals': {'10': 4}}, 'roster': {'entries': [
+                {'lineupSlotId': 3, 'playerId': 1, 'acquisitionDate': NOW_MS, 'playerPoolEntry': {'player': {
+                    'fullName': 'A B', 'defaultPositionId': 1, 'proTeamId': 9,
+                    'stats': [{'id': '002027', 'stats': {'30': 10, '13': 3, '27': 1111.4}}]}}},
+                {'lineupSlotId': 8, 'playerPoolEntry': {'player': {
+                    'fullName': 'C D', 'defaultPositionId': 4, 'proTeamId': 4}}}]}}]}
+
+    def free_agents(self, slots, limit):
+        goalie = slots == [5]
+        return {'players': [{'status': 'WAIVERS', 'player': {
+            'fullName': 'E F', 'defaultPositionId': 5 if goalie else 3, 'proTeamId': 7,
+            'injuryStatus': 'OUT', 'ownership': {'percentOwned': 41.234},
+            'stats': [{'id': '002027', 'stats': {'0': 16, '1': 14, '8': 3600, '10': 1.68, '11': 0.9325}}]}}]}
+
+    def pro_schedule(self):
+        # период = дата ET - смещение; сегодня пусть будет период 64
+        today = datetime.now(tz=ET).date()
+        return {'settings': {'proTeams': [
+            {'id': 9, 'abbrev': 'DAL', 'proGamesByScoringPeriod': {
+                '64': [{'date': NOW_MS, 'id': 777, 'homeProTeamId': 0, 'awayProTeamId': 9}],
+                '65': [{'date': NOW_MS + 86400000, 'id': 555, 'homeProTeamId': 9, 'awayProTeamId': 0}]}},
+            {'id': 0, 'abbrev': 'FA', 'proGamesByScoringPeriod': {}}]}}
+
+    def box_score(self, sp):
+        return {'schedule': [{'home': {'teamId': 3}, 'away': {'teamId': 4}}, {'home': {'teamId': 8, 'rosterForCurrentScoringPeriod': {'entries': [
+            {'lineupSlotId': 3, 'playerPoolEntry': {'player': {'fullName': 'A B', 'defaultPositionId': 1, 'stats': [
+                {'statSplitTypeId': 5, 'stats': {'13': 1, '14': 2, '16': 3, '15': 1, '25': 20, '26': 1100}}]}}},
+            {'lineupSlotId': 7, 'playerPoolEntry': {'player': {'fullName': 'C D', 'defaultPositionId': 4, 'stats': []}}}]}},
+            'away': {'teamId': 2}}]}
+
+    def transactions(self, sp):
+        return {'transactions': [
+            {'status': 'EXECUTED', 'teamId': 8, 'processDate': NOW_MS, 'items': [{'type': 'DROP', 'fromTeamId': 8, 'playerId': 99}]},
+            {'status': 'EXECUTED', 'teamId': 8, 'processDate': NOW_MS, 'items': [{'type': 'DROP', 'fromTeamId': 8, 'playerId': 1}]}]}
+
+    def players_by_ids(self, ids):
+        return {'players': [{'id': 99, 'player': {'fullName': 'Dropped Guy', 'defaultPositionId': 3, 'proTeamId': 29}}]}
+
+
+class FakeBoard:
+    def fetch(self, day):
+        return {'777': [2, 4, 1, 'OT']}
+
+
+class FailingClient(FakeClient):
+    def team_roster(self):
+        raise EspnError('тест ошибки')
+
+
+class StatsPackerTest(unittest.TestCase):
+    def test_skater_and_goalie(self):
+        p = StatsPacker(2027)
+        sk = p.pack({'defaultPositionId': 2, 'stats': [{'id': '002027', 'stats': {'30': 28, '13': 12, '27': 1111.2}}]})
+        self.assertEqual(len(sk), 16)
+        self.assertEqual((sk[0], sk[1], sk[10]), (28, 12, 1111))
+        g = p.pack({'defaultPositionId': 5, 'stats': [{'id': '002027', 'stats': {'0': 16, '8': 55725, '10': 1.6797}}]})
+        self.assertEqual((g[0], g[5], g[6]), (16, 929, 1.68))
+
+    def test_no_stats(self):
+        self.assertIsNone(StatsPacker(2027).pack({'stats': [{'id': '012027'}]}))
+
+
+class BuilderTest(unittest.TestCase):
+    def test_build(self):
+        d = PlannerDataBuilder(Settings(), FakeClient(), GameResults(FakeBoard())).build()
+        self.assertEqual(d['roster'][0][:4], ['A B', 1, 9, 0])
+        self.assertEqual(d['roster'][1][:4], ['C D', 4, 4, 1])
+        self.assertEqual(d['sk'][0][3:], [41.2, 'OUT', 1])
+        self.assertEqual(list(d['teams']), ['9'])
+        self.assertEqual(d['acq'], {'cur': 10, 'used': {'10': 4}})
+        self.assertIn('A B', d['st'])
+        self.assertIn('E F', d['st'])
+
+    def test_week_history(self):
+        d = PlannerDataBuilder(Settings(), FakeClient(), GameResults(FakeBoard())).build()
+        today = datetime.now(tz=ET).date().isoformat()
+        self.assertEqual(d['dr'], [['Dropped Guy', 3, 29, today]])   # игрок 1 в составе, его не берём
+        row = d['ds'][today]['A B']
+        self.assertEqual((row[:4], row[9], row[10], row[16]), ([0, 1, 2, 3], 20, 1100, 3))   # ATOI из общего времени, слот 3
+        self.assertNotIn('C D', d['ds'][today])               # без статистики за день не играл
+        g = d['gm']['9'][today]
+        self.assertEqual(g, ['FA', 0, 777, 2, 1, 4, 'OT'])    # гости DAL проиграли 1-4 в овертайме
+
+    def test_unknown_team(self):
+        s = Settings(team_id=99)
+        with self.assertRaises(EspnError):
+            PlannerDataBuilder(s, FakeClient()).build()
+
+
+class ScoringPeriodsTest(unittest.TestCase):
+    def test_offset_does_not_depend_on_today(self):
+        sp = ScoringPeriods(FakeClient().pro_schedule())
+        d = datetime.now(tz=ET).date()
+        start = d - timedelta(days=2)
+        r = sp.week_periods(64, start, d + timedelta(days=1))   # по календарю уже следующий день, а ESPN ещё на 64
+        self.assertEqual([x[0] for x in r], [62, 63, 64])
+        self.assertEqual(r[-1][1], d)
+
+
+class PlanStoreTest(unittest.TestCase):
+    def test_roundtrip_and_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = PlanStore(os.path.join(tmp, 'plans.json'))
+            self.assertEqual(store.read(), ({}, 0))
+            mt = store.write({'2026-11-30': {'players': []}})
+            plans, mt2 = store.read()
+            self.assertEqual((plans, mt2), ({'2026-11-30': {'players': []}}, mt))
+            with self.assertRaises(ValueError):
+                store.write([1])
+
+
+class ServerTest(unittest.TestCase):
+    def _run(self, client):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        srv = make_server(PlannerDataBuilder(Settings(), client, GameResults(FakeBoard())), 0,
+                          plans=PlanStore(os.path.join(self._tmp.name, 'plans.json')))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        port = srv.server_address[1]
+        return lambda p: urllib.request.urlopen('http://127.0.0.1:%d%s' % (port, p))
+
+    def test_routes(self):
+        get = self._run(FakeClient())
+        self.assertEqual(json.load(get('/api/ping')), {'live': True})
+        self.assertIn('roster', json.load(get('/api/data')))
+        self.assertIn(b'<html', get('/').read())
+
+    def test_plans_api(self):
+        get = self._run(FakeClient())
+        self.assertEqual(json.load(get('/api/plans'))['plans'], {})
+        srv_url = get('/api/ping').url.rsplit('/api', 1)[0]
+        post = lambda body, hdr: urllib.request.urlopen(urllib.request.Request(
+            srv_url + '/api/plans', data=body, headers=hdr, method='POST'))
+        with self.assertRaises(urllib.error.HTTPError) as c:      # без заголовка X-BSR отказ
+            post(b'{}', {})
+        self.assertEqual(c.exception.code, 403)
+        with self.assertRaises(urllib.error.HTTPError) as c:      # не словарь
+            post(b'[1]', {'X-BSR': '1'})
+        self.assertEqual(c.exception.code, 400)
+        post(b'{"w": {"players": []}}', {'X-BSR': '1'})
+        self.assertEqual(json.load(get('/api/plans'))['plans'], {'w': {'players': []}})
+
+    def test_error_and_path_traversal(self):
+        get = self._run(FailingClient())
+        with self.assertRaises(urllib.error.HTTPError) as c:
+            get('/api/data')
+        self.assertEqual(c.exception.code, 502)
+        with self.assertRaises(urllib.error.HTTPError) as c:
+            get('/../backend/settings.py')
+        self.assertEqual(c.exception.code, 404)
+
+
+if __name__ == '__main__':
+    unittest.main()

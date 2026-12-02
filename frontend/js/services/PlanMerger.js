@@ -1,0 +1,59 @@
+// Перенос плана на новые данные ESPN: что взяла другая команда, что изменилось в составе.
+class PlanMerger {
+  /**
+   * @param prevPlans { неделя: WeekPlan } до обновления
+   * @param prevRoster состав до обновления
+   * @param data LeagueData уже с новыми данными
+   * @param calendar LeagueCalendar (нужен, чтобы найти убранных игроков недели)
+   * @returns { plans, report: Set<string> }
+   */
+  static merge(prevPlans, prevRoster, data, calendar) {
+    const report = new Set();
+    const nowRoster = new Set(data.roster.map(r => r.name));
+    const oldNames = new Set(prevRoster.map(r => r.name));
+    const plannedAdds = new Set();
+    const plans = {};
+
+    for (const w in prevPlans) {
+      const old = prevPlans[w];
+      if (!old || !old.players) continue;
+      const next = WeekPlan.fresh(data.roster, w, data.dropsFor(w, calendar.end(w)));
+      old.players.forEach(p => {
+        if (p.added) {
+          PlanMerger._carryAdded(p, next, data, nowRoster, plannedAdds, report);
+        } else {
+          PlanMerger._carryRoster(p, next, prevRoster);
+        }
+      });
+      plans[w] = next;
+    }
+
+    prevRoster.forEach(r => { if (!nowRoster.has(r.name)) report.add(r.name + ': больше не в вашем составе'); });
+    data.roster.forEach(r => { if (!oldNames.has(r.name) && !plannedAdds.has(r.name)) report.add(r.name + ': появился в вашем составе'); });
+    return { plans, report };
+  }
+
+  static _carryAdded(p, next, data, nowRoster, plannedAdds, report) {
+    if (p.dropped) return;
+    plannedAdds.add(p.name);
+    const x = data.findAvailable(p.name);
+    if (nowRoster.has(p.name)) report.add(p.name + ': уже в вашем составе на ESPN');
+    else if (x) {
+      next.players.push({
+        name: x.name, pos: x.pos, team: x.team, ir: false, ir0: false,
+        added: true, dropped: false, wv: x.wv, from: p.from, edit: p.edit,
+      });
+    } else report.add(p.name + ': недоступен (забрала другая команда), убран из плана');
+  }
+
+  static _carryRoster(p, next, prevRoster) {
+    const cur = next.players.find(x => x.name === p.name), base = prevRoster.find(r => r.name === p.name);
+    if (!cur) return;
+    if (p.dropped) { cur.dropped = true; cur.dropFrom = p.dropFrom; cur.edit = p.edit; }
+    if (base && p.ir !== base.ir) {
+      cur.ir = p.ir; cur.ir0 = base.ir;
+      if (p.irAt) cur.irAt = p.irAt;
+      if (p.edit === 'ir') cur.edit = 'ir';
+    }
+  }
+}

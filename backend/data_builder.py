@@ -1,0 +1,109 @@
+"""Сборка данных для страницы: состав, вейверы, расписание, статистика, добавления, история недели."""
+from datetime import datetime, timedelta, timezone
+
+from .espn_client import EspnClient, EspnError
+from .game_results import GameResults
+from .scoring_periods import ScoringPeriods
+from .settings import ET, FORECAST_DAYS, IR_SLOT_ID, WAIVER_STATUS, Settings
+from .stats_packer import StatsPacker
+from .utils import et_date
+from .week_history import WeekHistory
+
+
+class PlannerDataBuilder:
+    SKATER_SLOTS = [0, 1, 2, 4]
+    GOALIE_SLOTS = [5]
+
+    def __init__(self, settings: Settings, client: EspnClient, game_results: GameResults = None):
+        self.s = settings
+        self.client = client
+        self.packer = StatsPacker(settings.season)
+        self.game_results = game_results or GameResults()
+
+    def build(self):
+        today = datetime.now(tz=ET).date()
+        start = today - timedelta(days=today.weekday())       # неделя начинается с понедельника по ET
+        end = start + timedelta(days=FORECAST_DAYS - 1)
+        stats = {}
+        roster_resp = self.client.team_roster()
+        schedule = self.client.pro_schedule()
+        history = WeekHistory(self.s, self.client, self.packer, ScoringPeriods(schedule))
+        latest = (roster_resp.get('status') or {}).get('latestScoringPeriod')
+        data = {
+            'start': start.isoformat(),
+            'ts': datetime.now(timezone.utc).isoformat(),
+            'acq': self._acquisitions(roster_resp),
+            'roster': self._roster(roster_resp, stats),
+            'sk': self._free_agents(self.SKATER_SLOTS, 90, stats),
+            'g': self._free_agents(self.GOALIE_SLOTS, 14, stats),
+            'teams': self._schedule(schedule, start, end),
+            'st': stats,
+        }
+        # история недели не критична: при сбое страница работает без неё
+        data['dr'] = self._safely(lambda: history.drops(latest, start, today, self._roster_ids(roster_resp), stats), [])
+        data['ds'] = self._safely(lambda: history.day_stats(latest, start, today), {})
+        data['gm'] = self._safely(lambda: self.game_results.build(schedule, start, end, today), {})
+        return data
+
+    @staticmethod
+    def _safely(fn, default):
+        try:
+            return fn()
+        except EspnError:
+            return default
+        except Exception:
+            return default
+
+    # --- части ---
+    def _my_team(self, resp):
+        me = next((t for t in resp.get('teams', []) if t.get('id') == self.s.team_id), None)
+        if not me:
+            raise EspnError('Команда %s не найдена. Проверьте ключи и team_id.' % self.s.team_id)
+        return me
+
+    def _acquisitions(self, resp):
+        tc = self._my_team(resp).get('transactionCounter') or {}
+        return {'cur': (resp.get('status') or {}).get('currentMatchupPeriod'),
+                'used': tc.get('matchupAcquisitionTotals') or {}}
+
+    def _roster(self, resp, stats):
+        out = []
+        for e in self._my_team(resp)['roster']['entries']:
+            p = e['playerPoolEntry']['player']
+            self._put_stats(stats, p)
+            acquired = et_date(e['acquisitionDate']).isoformat() if e.get('acquisitionDate') else ''
+            out.append([p['fullName'], p['defaultPositionId'], p['proTeamId'],
+                        1 if e.get('lineupSlotId') == IR_SLOT_ID else 0, acquired])
+        return out
+
+    def _free_agents(self, slots, limit, stats):
+        out = []
+        for entry in self.client.free_agents(slots, limit).get('players', []):
+            q = entry['player']
+            self._put_stats(stats, q)
+            injury = {'OUT': 'OUT', 'INJURY_RESERVE': 'IR', 'DAY_TO_DAY': 'DTD'}.get(q.get('injuryStatus'), '')
+            own = round(((q.get('ownership') or {}).get('percentOwned') or 0) * 10) / 10
+            out.append([q['fullName'], q['defaultPositionId'], q['proTeamId'], own, injury,
+                        1 if entry.get('status') == WAIVER_STATUS else 0])
+        return out
+
+    def _roster_ids(self, resp):
+        return {e['playerId'] for e in self._my_team(resp)['roster']['entries'] if 'playerId' in e}
+
+    def _schedule(self, schedule, start, end):
+        teams = {}
+        for t in schedule['settings']['proTeams']:
+            days = set()
+            for games in (t.get('proGamesByScoringPeriod') or {}).values():
+                for g in games:
+                    d = et_date(g['date'])
+                    if start <= d <= end:
+                        days.add(d.isoformat())
+            if days:
+                teams[str(t['id'])] = [t['abbrev'], sorted(days)]
+        return teams
+
+    def _put_stats(self, stats, player):
+        packed = self.packer.pack(player)
+        if packed is not None:
+            stats[player['fullName']] = packed

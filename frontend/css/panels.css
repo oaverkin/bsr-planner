@@ -1,0 +1,29 @@
+.fa{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:4px 8px;border-bottom:1px solid #5555FF}
+.fa:hover{background:#0000CC}
+.fa .n{color:#FFFF55;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fa .m{font-size:12px;color:#55FFFF}
+.dots{display:inline-flex;gap:3px;vertical-align:middle;margin-left:8px}
+.dots i{width:9px;height:9px;background:#0000AA;border:1px solid #5555FF}
+.dots i.on{background:#55FF55;border-color:#55FF55}
+.delta{font-size:16px;min-width:34px;text-align:right;color:#55FF55}
+button.add[data-a="add"]{padding:0 10px}
+.list{max-height:640px;overflow-y:auto}
+.note{font-size:12px;color:#55FFFF;margin:12px 0 0}
+.warnbox{background:#AA0000;color:#fff;border:3px double #fff;padding:6px 12px;margin:8px 0;display:none}
+.row-actions{display:flex;gap:4px;justify-content:center}
+.weeks{margin:0 0 14px;gap:8px}
+.weeks button{padding:3px 14px;text-align:left;line-height:1.2}
+.weeks button small{display:block;font-size:12px;opacity:.8}
+.weeks button.on{background:#FFFF55}
+th.past{color:#555}
+td.g.past{color:#AAAAAA;font-weight:400}
+tr.sum td.past{color:#555}
+.chk{display:flex;align-items:center;gap:6px;font-size:12px;color:#55FFFF}
+.chk input{accent-color:#FFFF55}
+#synced{color:#55FFFF}
+::-webkit-scrollbar{width:16px;height:16px}
+::-webkit-scrollbar-track{background:#00AAAA}
+::-webkit-scrollbar-thumb{background:#AAAAAA;border:2px solid #000}
+::selection{background:#FFFF55;color:#000}
+th.off{background:#AA0000;color:#fff}
+th.off small{color:#fff}

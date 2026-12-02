@@ -1,0 +1,47 @@
+// Расчёт заполнения слотов по дням: сколько игр попадает в слоты, а сколько на скамейке.
+class SlotCalculator {
+  constructor(week, data) {
+    this.week = week;
+    this.data = data;
+  }
+
+  gameIndexes(player) { return this.data.schedule.gameIndexes(player.team, this.week); }
+
+  /** Состояние слотов в день с номером d. */
+  day(players, d) {
+    const L = SLOT_LIMITS, iso = this.week.days[d].iso, c = { F: 0, D: 0, G: 0 };
+    players.forEach(p => {
+      if (PlayerRules.presentOn(p, iso, this.week.firstIso) && !PlayerRules.isIR(p, iso) && this.gameIndexes(p).includes(d)) {
+        c[PlayerRules.group(p)]++;
+      }
+    });
+    const fF = Math.min(c.F, L.F), fD = Math.min(c.D, L.D);
+    const util = Math.min(L.U, (c.F - fF) + (c.D - fD));
+    const fG = Math.min(c.G, L.G);
+    return {
+      F: c.F, D: c.D, G: c.G, fF, fD, util, fG,
+      benchSk: c.F + c.D - fF - fD - util, benchG: c.G - fG,
+      freeSk: L.F + L.D + L.U - fF - fD - util, freeG: L.G - fG,
+      played: fF + fD + util + fG,
+    };
+  }
+
+  days(players) { return this.week.days.map((_, d) => this.day(players, d)); }
+
+  weekTotal(players) { return this.week.days.reduce((s, _, d) => s + this.day(players, d).played, 0); }
+
+  benchTotal(players) {
+    return this.week.days.reduce((s, _, d) => { const c = this.day(players, d); return s + c.benchSk + c.benchG; }, 0);
+  }
+
+  /** Игры в слотах за оставшиеся (не сыгранные) дни. */
+  remaining(players, today) {
+    return this.week.days.reduce((a, x, d) => a + (x.iso < today ? 0 : this.day(players, d).played), 0);
+  }
+
+  /** Сколько игр в слотах добавит или даст игрок (разница с составом без него). */
+  contribution(players, player) {
+    const without = players.map(q => q === player ? { ...q, dropped: true } : q);
+    return this.weekTotal(players) - this.weekTotal(without);
+  }
+}
