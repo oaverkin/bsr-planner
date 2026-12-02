@@ -40,10 +40,12 @@ class PlanMerger {
     if (nowRoster.has(p.name)) report.add(p.name + ': уже в вашем составе на ESPN');
     else if (x) {
       next.players.push({
-        name: x.name, pos: x.pos, team: x.team, ir: false, ir0: false,
+        name: x.name, id: x.id || p.id, pos: x.pos, team: x.team, ir: false, ir0: false,
         added: true, dropped: false, wv: x.wv, from: p.from, edit: p.edit,
       });
-    } else report.add(p.name + ': недоступен (забрала другая команда), убран из плана');
+    } else if (p.id && data.taken[p.id]) {
+      report.add(p.name + ': забрала команда «' + data.taken[p.id] + '», убран из плана');
+    } else report.add(p.name + ': нет среди свободных агентов на ESPN, убран из плана');
   }
 
   static _carryRoster(p, next, prevRoster) {

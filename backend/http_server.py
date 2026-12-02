@@ -3,12 +3,14 @@ import json
 import mimetypes
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
 
 from .espn_client import EspnError
 from .plan_store import MAX_BYTES, PlanStore
 from .settings import FRONTEND_DIR
 
 ALLOWED_HOSTS = ('127.0.0.1', 'localhost')
+MAX_WANT = 50                # сколько запланированных игроков проверять за один запрос
 
 
 class PlannerHandler(BaseHTTPRequestHandler):
@@ -64,8 +66,11 @@ class PlannerHandler(BaseHTTPRequestHandler):
         self._json(200, {'mt': mtime})
 
     def _api_data(self):
+        query = self.path.partition('?')[2]
+        want = parse_qs(query).get('want', [''])[0]
+        ids = [int(x) for x in want.split(',') if x.isdigit()][:MAX_WANT]   # id запланированных игроков
         try:
-            self._json(200, self.builder.build())
+            self._json(200, self.builder.build(want_ids=ids))
         except EspnError as e:
             self._json(502, {'error': str(e)})
         except Exception as e:

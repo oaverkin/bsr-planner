@@ -5,6 +5,8 @@ class LeagueData {
     this.roster = [];
     this.skaters = [];
     this.goalies = [];
+    this.planned = [];      // запланированные к добавлению, но не попавшие в списки вейверов (ещё свободны)
+    this.taken = {};        // { id игрока: название команды } — запланированных забрали другие команды
     this.stats = {};
     this.acq = { cur: null, used: {} };
     this.drops = [];        // убранные на этой неделе: { name, pos, team, date }
@@ -39,9 +41,11 @@ class LeagueData {
     this.schedule = new Schedule(d.teams);
     this.stats = d.st || {};
     this.roster = d.roster.map(a => ({ name: a[0], pos: +a[1], team: +a[2], ir: !!a[3], acq: a[4] || '' }));
-    const agent = a => ({ name: a[0], pos: +a[1], team: +a[2], own: +a[3], inj: a[4], wv: !!a[5] });
+    const agent = a => ({ name: a[0], pos: +a[1], team: +a[2], own: +a[3], inj: a[4], wv: !!a[5], id: a[6] || undefined });
     this.skaters = d.sk.map(agent);
     this.goalies = d.g.map(agent);
+    this.planned = (d.pa || []).map(agent);
+    this.taken = d.pt || {};
     this.dataEnd = DateUtil.addDays(d.start, FORECAST_DAYS - 1);
     if (d.acq && d.acq.cur != null) this.acq = { cur: d.acq.cur, used: d.acq.used || {} };
     this.drops = (d.dr || []).map(a => ({ name: a[0], pos: +a[1], team: +a[2], date: a[3] }));
@@ -63,9 +67,9 @@ class LeagueData {
   /** Игра команды в день: [соперник, дома, id игры, состояние, голы свои, чужие, OT/SO] или undefined. */
   gameOf(team, iso) { return (this.games[team] || {})[iso]; }
 
-  /** Свободный агент по имени (полевой или вратарь). */
+  /** Свободный агент по имени (полевой или вратарь), в том числе запланированный вне списков. */
   findAvailable(name) {
-    return [...this.skaters, ...this.goalies].find(x => x.name === name);
+    return [...this.skaters, ...this.goalies, ...this.planned].find(x => x.name === name);
   }
 
   /** День без игр у всех команд внутри периода, для которого есть расписание (праздник). */

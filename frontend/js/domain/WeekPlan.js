@@ -32,7 +32,7 @@ class WeekPlan {
   add(pool, week, today) {
     if (!pool || this.has(pool.name)) return;
     this.players.push({
-      name: pool.name, pos: pool.pos, team: pool.team, ir: false, ir0: false,
+      name: pool.name, id: pool.id, pos: pool.pos, team: pool.team, ir: false, ir0: false,
       added: true, dropped: false, wv: pool.wv, from: week.addFrom(pool, today), edit: 'from',
     });
   }

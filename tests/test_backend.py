@@ -37,7 +37,7 @@ class FakeClient:
 
     def free_agents(self, slots, limit):
         goalie = slots == [5]
-        return {'players': [{'status': 'WAIVERS', 'player': {
+        return {'players': [{'id': 500, 'status': 'WAIVERS', 'player': {
             'fullName': 'E F', 'defaultPositionId': 5 if goalie else 3, 'proTeamId': 7,
             'injuryStatus': 'OUT', 'ownership': {'percentOwned': 41.234},
             'stats': [{'id': '002027', 'stats': {'0': 16, '1': 14, '8': 3600, '10': 1.68, '11': 0.9325}}]}}]}
@@ -95,7 +95,7 @@ class BuilderTest(unittest.TestCase):
         d = PlannerDataBuilder(Settings(), FakeClient(), GameResults(FakeBoard())).build()
         self.assertEqual(d['roster'][0][:4], ['A B', 1, 9, 0])
         self.assertEqual(d['roster'][1][:4], ['C D', 4, 4, 1])
-        self.assertEqual(d['sk'][0][3:], [41.2, 'OUT', 1])
+        self.assertEqual(d['sk'][0][3:], [41.2, 'OUT', 1, 500])
         self.assertEqual(list(d['teams']), ['9'])
         self.assertEqual(d['acq'], {'cur': 10, 'used': {'10': 4}})
         self.assertIn('A B', d['st'])
@@ -112,6 +112,30 @@ class BuilderTest(unittest.TestCase):
         self.assertNotIn('C D', d['ds'][today])               # без статистики за день не играл
         g = d['gm']['9'][today]
         self.assertEqual(g, ['FA', 0, 777, 2, 1, 4, 'OT'])    # гости DAL проиграли 1-4 в овертайме
+
+    def test_planned_players(self):
+        class Client(FakeClient):
+            def players_by_ids(self, ids):
+                self.asked = list(ids)
+                return {'players': [
+                    {'id': 21, 'status': 'FREEAGENT', 'onTeamId': 0, 'player': {
+                        'fullName': 'Free Guy', 'defaultPositionId': 2, 'proTeamId': 9}},
+                    {'id': 22, 'status': 'ONTEAM', 'onTeamId': 3, 'player': {'fullName': 'Taken Guy'}},
+                    {'id': 23, 'status': 'ONTEAM', 'onTeamId': 8, 'player': {'fullName': 'My Guy'}}]}
+
+            def teams(self):
+                return [{'id': 3, 'name': 'Wolves'}, {'id': 8, 'name': 'Me'}]
+
+        c = Client()
+        d = PlannerDataBuilder(Settings(), c, GameResults(FakeBoard())).build(want_ids=[21, 22, 23, 500])
+        self.assertEqual(c.asked, [21, 22, 23])                    # 500 уже есть в списке вейверов
+        self.assertEqual([r[0] for r in d['pa']], ['Free Guy'])
+        self.assertEqual(d['pa'][0][6], 21)
+        self.assertEqual(d['pt'], {'22': 'Wolves'})                 # свой игрок не считается забранным
+
+    def test_no_planned_players_no_extra_requests(self):
+        d = PlannerDataBuilder(Settings(), FakeClient(), GameResults(FakeBoard())).build()
+        self.assertEqual((d['pa'], d['pt']), ([], {}))
 
     def test_unknown_team(self):
         s = Settings(team_id=99)
@@ -234,6 +258,7 @@ class ServerTest(unittest.TestCase):
         get = self._run(FakeClient())
         self.assertEqual(json.load(get('/api/ping')), {'live': True})
         self.assertIn('roster', json.load(get('/api/data')))
+        self.assertEqual(json.load(get('/api/data?want=500,x'))['pa'], [])   # 500 уже в списке, мусор отброшен
         self.assertIn(b'<html', get('/').read())
 
     def test_plans_api(self):

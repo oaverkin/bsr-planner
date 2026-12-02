@@ -9,8 +9,9 @@ class LiveApi {
     } catch (e) { return false; }
   }
 
-  async fetchData() {
-    const r = await fetch('/api/data');
+  /** @param plannedIds id игроков, запланированных к добавлению: сервер проверит, свободны ли они ещё. */
+  async fetchData(plannedIds = []) {
+    const r = await fetch('/api/data' + (plannedIds.length ? '?want=' + plannedIds.join(',') : ''));
     const d = await r.json();
     if (!r.ok || d.error) throw new Error(d.error || ('ответ ' + r.status));
     return d;

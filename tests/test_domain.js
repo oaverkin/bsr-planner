@@ -90,10 +90,24 @@ test('PlanMerger: игрока из плана забрали, а состав �
   d.skaters = [];
   const prev = new WeekPlan([P('Z', 2, { added: true, from: '2026-12-02' })]);
   const { plans, report } = PlanMerger.merge({ '2026-11-30': prev }, [{ name: 'B', pos: 2, team: 1, ir: false }], d, cal);
-  assert.ok([...report].some(m => m.startsWith('Z: недоступен')));
+  assert.ok([...report].some(m => m.startsWith('Z: нет среди свободных агентов')));
   assert.ok([...report].some(m => m.startsWith('B: больше не в вашем составе')));
   assert.ok([...report].some(m => m.startsWith('A: появился')));
   assert.strictEqual(plans['2026-11-30'].players.length, 1);
+});
+
+test('PlanMerger: забранный игрок называет команду, свободный вне списков остаётся в плане', () => {
+  const d = new LeagueData();
+  d.apply({ roster: [], sk: [], g: [], teams: {}, start: '2026-11-30',
+            pa: [['Y', 2, 1, 0.5, '', 0, 22]], pt: { 11: 'Wolves' } });
+  const prev = new WeekPlan([P('Z', 2, { added: true, id: 11, from: '2026-12-02' }),
+                             P('Y', 2, { added: true, id: 22, from: '2026-12-03' })]);
+  const { plans, report } = PlanMerger.merge({ '2026-11-30': prev }, [], d, cal);
+  assert.ok([...report].includes('Z: забрала команда «Wolves», убран из плана'));
+  const names = plans['2026-11-30'].players.map(p => p.name);
+  assert.deepStrictEqual(names, ['Y']);
+  assert.strictEqual(plans['2026-11-30'].players[0].id, 22);
+  assert.strictEqual(plans['2026-11-30'].players[0].from, '2026-12-03');
 });
 
 test('WeekPlan сериализуется как {players}', () => {

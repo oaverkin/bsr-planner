@@ -93,10 +93,18 @@ class App {
     return report;
   }
 
+  /** id игроков, запланированных к добавлению на всех неделях. */
+  plannedIds() {
+    const ids = new Set();
+    [...Object.values(this.plans), this.plan].forEach(w => (w && w.players || [])
+      .forEach(p => { if (p.added && !p.dropped && p.id) ids.add(p.id); }));
+    return [...ids];
+  }
+
   async liveSync(auto) {
     this.syncPanel.setBusy(true);
     try {
-      this.applySyncData(await this.liveApi.fetchData(), auto);
+      this.applySyncData(await this.liveApi.fetchData(this.plannedIds()), auto);
     } catch (e) {
       this.syncPanel.showError(e.message);
     } finally {

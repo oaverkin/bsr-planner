@@ -20,7 +20,8 @@ class PlannerDataBuilder:
         self.packer = StatsPacker(settings.season)
         self.game_results = game_results or GameResults()
 
-    def build(self):
+    def build(self, want_ids=()):
+        """want_ids: id игроков, запланированных к добавлению; для них проверяется, свободны ли они ещё."""
         today = datetime.now(tz=ET).date()
         start = today - timedelta(days=today.weekday())       # неделя начинается с понедельника по ET
         end = start + timedelta(days=FORECAST_DAYS - 1)
@@ -45,6 +46,7 @@ class PlannerDataBuilder:
         data['dr'] = self._safely(lambda: history.drops(latest, start, today, self._roster_ids(roster_resp), stats), [])
         data['ds'] = self._safely(lambda: history.day_stats(latest, start, today), {})
         data['gm'] = self._safely(lambda: self.game_results.build(schedule, start, end, today), {})
+        data['pa'], data['pt'] = self._safely(lambda: self._planned(want_ids, data, stats), ([], {}))
         return data
 
     @staticmethod
@@ -84,15 +86,34 @@ class PlannerDataBuilder:
         return out
 
     def _free_agents(self, slots, limit, stats):
-        out = []
-        for entry in self.client.free_agents(slots, limit).get('players', []):
-            q = entry['player']
-            self._put_stats(stats, q)
-            injury = {'OUT': 'OUT', 'INJURY_RESERVE': 'IR', 'DAY_TO_DAY': 'DTD'}.get(q.get('injuryStatus'), '')
-            own = round(((q.get('ownership') or {}).get('percentOwned') or 0) * 10) / 10
-            out.append([q['fullName'], q['defaultPositionId'], q['proTeamId'], own, injury,
-                        1 if entry.get('status') == WAIVER_STATUS else 0])
-        return out
+        return [self._agent_row(e, stats) for e in self.client.free_agents(slots, limit).get('players', [])]
+
+    def _agent_row(self, entry, stats):
+        q = entry['player']
+        self._put_stats(stats, q)
+        injury = {'OUT': 'OUT', 'INJURY_RESERVE': 'IR', 'DAY_TO_DAY': 'DTD'}.get(q.get('injuryStatus'), '')
+        own = round(((q.get('ownership') or {}).get('percentOwned') or 0) * 10) / 10
+        return [q['fullName'], q['defaultPositionId'], q['proTeamId'], own, injury,
+                1 if entry.get('status') == WAIVER_STATUS else 0, entry.get('id') or q.get('id')]
+
+    def _planned(self, want_ids, data, stats):
+        """Запланированные игроки вне списков вейверов: ещё свободные (строки как у sk/g)
+        и забранные чужими командами ({id: название команды})."""
+        listed = {row[6] for row in data['sk'] + data['g']}
+        ids = [i for i in want_ids if i not in listed]
+        if not ids:
+            return [], {}
+        free, taken = [], {}
+        for e in self.client.players_by_ids(ids).get('players', []):
+            if e.get('status') in ('FREEAGENT', WAIVER_STATUS):
+                free.append(self._agent_row(e, stats))
+            elif e.get('onTeamId') and e['onTeamId'] != self.s.team_id:
+                taken[str(e.get('id'))] = e['onTeamId']
+        if taken:
+            names = {t.get('id'): t.get('name') or ('%s %s' % (t.get('location', ''), t.get('nickname', ''))).strip()
+                     for t in self.client.teams()}
+            taken = {k: names.get(v) or 'команда %s' % v for k, v in taken.items()}
+        return free, taken
 
     def _roster_ids(self, resp):
         return {e['playerId'] for e in self._my_team(resp)['roster']['entries'] if 'playerId' in e}
