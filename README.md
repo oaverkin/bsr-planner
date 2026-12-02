@@ -1,4 +1,4 @@
-# BSR Planner — планировщик недели для ESPN Fantasy Hockey
+# NHL Fantasy planner — планировщик недели для ESPN Fantasy Hockey
 
 Планировщик состава команды Black Sea Rangers (лига Radio Tkachiki 66, ESPN NHL Fantasy, H2H Most Categories).
 Показывает игры по дням, заполнение слотов (9 F, 6 D, 2 UTIL, 2 G), свободных агентов с прибавкой игр, лимит добавлений
@@ -10,7 +10,7 @@
 На Mac, если `python3` не установлен, система предложит поставить Command Line Tools (или установите Python с python.org).
 
 ```bash
-cd bsr-planner
+cd nhl_fantasy_planner
 python3 run.py
 ```
 
@@ -37,7 +37,7 @@ node tests/test_domain.js                       # фронтенд: слоты, 
 ## Структура проекта
 
 ```
-bsr-planner/
+nhl_fantasy_planner/
 ├── run.py                       точка входа
 ├── backend/                     серверная часть (Python, только стандартная библиотека)
 │   ├── settings.py              Settings (лига, команда, порт), константы, часовой пояс ET
@@ -121,7 +121,7 @@ services, ui и в конце app и main.js.
 
 ---
 
-# BSR Planner — weekly lineup planner for ESPN Fantasy Hockey
+# NHL Fantasy planner — weekly lineup planner for ESPN Fantasy Hockey
 
 A lineup planner for the team Black Sea Rangers (league Radio Tkachiki 66, ESPN NHL Fantasy, H2H Most Categories).
 It shows games by day, slot usage (9 F, 6 D, 2 UTIL, 2 G), free agents with their extra games, the acquisition limit
@@ -133,7 +133,7 @@ Requires Python 3.8+ (no third-party packages). Node.js is only needed for the f
 On a Mac without `python3`, the system offers to install Command Line Tools (or install Python from python.org).
 
 ```bash
-cd bsr-planner
+cd nhl_fantasy_planner
 python3 run.py
 ```
 
@@ -160,7 +160,7 @@ Neither suite touches the network or needs ESPN keys. A passing run ends with `O
 ## Project structure
 
 ```
-bsr-planner/
+nhl_fantasy_planner/
 ├── run.py                       entry point
 ├── backend/                     server side (Python, standard library only)
 │   ├── settings.py              Settings (league, team, port), constants, ET time zone
