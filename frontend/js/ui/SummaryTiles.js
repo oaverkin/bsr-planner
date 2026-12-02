@@ -11,8 +11,10 @@ class SummaryTiles {
 }
 
 class WarningsBox {
-  render(summary) {
-    const msgs = summary.warnings(), box = Html.byId('warn');
+  render(summary, noData) {
+    const msgs = summary.warnings();
+    if (noData) msgs.unshift('Данных ещё нет: нажмите «Обновить данные с ESPN», чтобы загрузить состав, вейверы и статистику.');
+    const box = Html.byId('warn');
     box.style.display = msgs.length ? 'block' : 'none';
     box.innerHTML = msgs.join('<br>');
   }

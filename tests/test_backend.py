@@ -103,6 +103,8 @@ class BuilderTest(unittest.TestCase):
 
     def test_week_history(self):
         d = PlannerDataBuilder(Settings(), FakeClient(), GameResults(FakeBoard())).build()
+        self.assertEqual(d['tid'], 8)
+        self.assertIn('tn', d)
         today = datetime.now(tz=ET).date().isoformat()
         self.assertEqual(d['dr'], [['Dropped Guy', 3, 29, today]])   # игрок 1 в составе, его не берём
         row = d['ds'][today]['A B']
@@ -115,6 +117,20 @@ class BuilderTest(unittest.TestCase):
         s = Settings(team_id=99)
         with self.assertRaises(EspnError):
             PlannerDataBuilder(s, FakeClient()).build()
+
+
+class ConfigStoreTest(unittest.TestCase):
+    def test_asks_team_id_when_missing(self):
+        import tempfile
+        from unittest import mock
+        from backend.config_store import ConfigStore
+        path = os.path.join(tempfile.mkdtemp(), 'c.json')
+        with open(path, 'w') as f:
+            json.dump({'espn_s2': 'a', 'SWID': 'b'}, f)
+        with mock.patch('builtins.input', return_value='5'):
+            s = ConfigStore(path).load()
+        self.assertEqual(s.team_id, 5)
+        self.assertEqual(ConfigStore(path).load(interactive=False).team_id, 5)   # сохранено, больше не спрашивает
 
 
 class ScoringPeriodsTest(unittest.TestCase):

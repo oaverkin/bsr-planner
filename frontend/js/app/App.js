@@ -118,10 +118,11 @@ class App {
   // --- отрисовка ---
   render() {
     Html.byId('title').textContent = this.week.title;
+    Html.byId('teamName').textContent = this.data.teamName;
     this.weekTabs.render();
     const summary = new PlanSummary(this.plan, this.calc, this.limits, this.today);
     this.tiles.render(summary);
-    this.warnings.render(summary);
+    this.warnings.render(summary, this.data.roster.length === 0);
     this.rosterShown = this.roster.render(summary);
     this.agentsShown = this.agents.render();
     this.statsToggle.updateAllButtons(this.rosterShown, this.agentsShown);
@@ -135,6 +136,7 @@ class App {
   }
 
   save() {
+    if (!this.data.roster.length) return;   // данных ещё нет: пустой план не сохраняем
     this.plans[this.week.start] = this.plan;
     this.planRepo.save(this.plans);
     this.planSync.push();

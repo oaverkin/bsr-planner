@@ -15,6 +15,7 @@ class ConfigStore:
     def load(self, interactive=True):
         """Читает настройки; если ключей нет, спрашивает их в консоли и сохраняет."""
         s = Settings()
+        raw = {}
         if os.path.exists(self.path):
             with open(self.path, encoding='utf-8') as f:
                 raw = json.load(f)
@@ -22,8 +23,13 @@ class ConfigStore:
             for k, v in raw.items():
                 if hasattr(s, k):
                     setattr(s, k, v)
-        if (not s.espn_s2 or not s.swid) and interactive:
-            self._ask_keys(s)
+        need_keys = not s.espn_s2 or not s.swid
+        need_team = 'team_id' not in raw
+        if (need_keys or need_team) and interactive:
+            if need_keys:
+                self._ask_keys(s)
+            if need_team:
+                self._ask_team(s)
             self.save(s)
         return s
 
@@ -37,6 +43,16 @@ class ConfigStore:
         except OSError:
             pass
         print('Ключи сохранены в', self.path)
+
+    @staticmethod
+    def _ask_team(s):
+        print('Номер вашей команды в лиге: число после teamId= в адресе страницы вашей команды на fantasy.espn.com.')
+        raw = input('teamId [%s]: ' % s.team_id).strip()
+        if raw:
+            try:
+                s.team_id = int(raw)
+            except ValueError:
+                sys.exit('teamId должен быть числом.')
 
     @staticmethod
     def _ask_keys(s):

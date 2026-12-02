@@ -1,6 +1,6 @@
 # NHL Fantasy planner — планировщик недели для ESPN Fantasy Hockey
 
-Планировщик состава команды Black Sea Rangers (лига Radio Tkachiki 66, ESPN NHL Fantasy, H2H Most Categories).
+Планировщик недели для команды в ESPN NHL Fantasy (H2H Most Categories). Настроен на лигу Radio Tkachiki 66, для другой лиги меняются `league_id` и `season`.
 Показывает игры по дням, заполнение слотов (9 F, 6 D, 2 UTIL, 2 G), свободных агентов с прибавкой игр, лимит добавлений
 и статистику игроков. Программа **только читает** данные ESPN, ничего на сайте не меняет.
 
@@ -58,7 +58,7 @@ nhl_fantasy_planner/
 │   └── js/
 │       ├── config/              constants.js (лимиты, названия), matchups.js (календарь матчей лиги)
 │       ├── utils/               DateUtil, Html, SnapshotParser
-│       ├── data/snapshot.js     встроенный снимок данных ESPN (работает до первой синхронизации)
+│       ├── data/snapshot.js     встроенное расписание НХЛ (чтобы страница открывалась до первой синхронизации)
 │       ├── domain/              логика без DOM
 │       │   ├── LeagueCalendar   матчи лиги, подбор недель
 │       │   ├── Week             дни недели, «с какого дня» для добавления
@@ -107,6 +107,20 @@ nhl_fantasy_planner/
 - **Планы в файле `espn_plans.json`** для переноса между компьютерами.
 - Исправлено смещение дат игровых периодов, статистика за вчерашние матчи больше не пропадает.
 
+## Для других игроков лиги
+
+Приложением может пользоваться любой участник той же лиги со своей командой:
+
+1. Скачайте проект (без файлов `espn_config.json` и `espn_plans.json`: в них ключи и планы владельца).
+2. Запустите `python3 run.py`. При первом запуске введите свои `espn_s2` и `SWID` (cookies сайта fantasy.espn.com) и
+   `teamId` своей команды (число после `teamId=` в адресе страницы вашей команды). Всё сохранится в `espn_config.json`.
+3. Нажмите «Обновить данные с ESPN»: название команды и состав подтянутся с ESPN. До первой синхронизации страница
+   показывает только расписание НХЛ и подсказку «Данных ещё нет».
+
+Ключи `espn_s2` и `SWID` равны входу в ваш аккаунт ESPN, никому их не передавайте. Другая лига: поменяйте `league_id`
+и `season` в `espn_config.json`, а календарь матчей в `frontend/js/config/matchups.js`.
+В режиме без Python скрипт для консоли спросит `teamId` при запуске.
+
 ## Как добавлять функции
 
 | Что менять | Где |
@@ -123,7 +137,7 @@ services, ui и в конце app и main.js.
 
 # NHL Fantasy planner — weekly lineup planner for ESPN Fantasy Hockey
 
-A lineup planner for the team Black Sea Rangers (league Radio Tkachiki 66, ESPN NHL Fantasy, H2H Most Categories).
+A weekly lineup planner for a team in ESPN NHL Fantasy (H2H Most Categories). Configured for the league Radio Tkachiki 66; for another league change `league_id` and `season`.
 It shows games by day, slot usage (9 F, 6 D, 2 UTIL, 2 G), free agents with their extra games, the acquisition limit
 and player stats. The program **only reads** ESPN data and never changes anything on the site.
 
@@ -181,7 +195,7 @@ nhl_fantasy_planner/
 │   └── js/
 │       ├── config/              constants.js (limits, names), matchups.js (league matchup calendar)
 │       ├── utils/               DateUtil, Html, SnapshotParser
-│       ├── data/snapshot.js     built-in ESPN data snapshot (works until the first sync)
+│       ├── data/snapshot.js     built-in NHL schedule (so the page opens before the first sync)
 │       ├── domain/              logic without DOM
 │       │   ├── LeagueCalendar   league matchups, week selection
 │       │   ├── Week             days of the week, "from which day" for an add
@@ -228,6 +242,20 @@ nhl_fantasy_planner/
 - **Dropped players** are shown struck through ("убран с …", i.e. "dropped from …").
 - **Plans in `espn_plans.json`** for syncing between computers.
 - Fixed the scoring-period date offset, so stats for yesterday's games no longer go missing.
+
+## For other league members
+
+Anyone in the same league can use the app with their own team:
+
+1. Download the project (without `espn_config.json` and `espn_plans.json`: they hold the owner's keys and plans).
+2. Run `python3 run.py`. On the first run enter your own `espn_s2` and `SWID` (cookies of fantasy.espn.com) and your
+   team's `teamId` (the number after `teamId=` in your team page URL). Everything is stored in `espn_config.json`.
+3. Press "Обновить данные с ESPN" (refresh): the team name and roster are loaded from ESPN. Until the first sync the
+   page shows only the NHL schedule and a "no data yet" hint.
+
+`espn_s2` and `SWID` are equivalent to logging in to your ESPN account, so never share them. For another league change
+`league_id` and `season` in `espn_config.json`, and the matchup calendar in `frontend/js/config/matchups.js`.
+In no-Python mode the console script asks for `teamId` when it runs.
 
 ## Adding features
 

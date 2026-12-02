@@ -12,6 +12,8 @@ class LeagueData {
     this.games = {};        // { команда: { дата: [соперник, дома, id игры, состояние, голы свои, чужие, OT/SO] } }
     this.dataEnd = DEFAULT_DATA_END;
     this.timestamp = null;
+    this.teamName = 'Ваша команда';   // после синхронизации заменяется названием из ESPN
+    this.teamId = null;
   }
 
   /** Встроенный снимок (data/snapshot.js), пока нет синхронизации. */
@@ -46,6 +48,8 @@ class LeagueData {
     this.dayStats = d.ds || {};
     this.games = d.gm || {};
     this.timestamp = d.ts || null;
+    if (d.tn) this.teamName = d.tn;
+    if (d.tid) this.teamId = d.tid;
   }
 
   /** Убранные в течение недели игроки, которых уже нет в составе: «призраки» для учёта сыгранных дней. */

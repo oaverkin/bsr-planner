@@ -32,6 +32,8 @@ class PlannerDataBuilder:
         data = {
             'start': start.isoformat(),
             'ts': datetime.now(timezone.utc).isoformat(),
+            'tid': self.s.team_id,
+            'tn': self._team_name(roster_resp),
             'acq': self._acquisitions(roster_resp),
             'roster': self._roster(roster_resp, stats),
             'sk': self._free_agents(self.SKATER_SLOTS, 90, stats),
@@ -60,6 +62,11 @@ class PlannerDataBuilder:
         if not me:
             raise EspnError('Команда %s не найдена. Проверьте ключи и team_id.' % self.s.team_id)
         return me
+
+    def _team_name(self, resp):
+        me = self._my_team(resp)
+        name = me.get('name') or ('%s %s' % (me.get('location', ''), me.get('nickname', ''))).strip()
+        return name or ''
 
     def _acquisitions(self, resp):
         tc = self._my_team(resp).get('transactionCounter') or {}

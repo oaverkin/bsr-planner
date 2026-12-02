@@ -50,12 +50,12 @@ class SyncPanel {
 
   // --- ручной режим ---
   initManual() {
-    Html.byId('script').value = ManualSync.script;
+    Html.byId('script').value = ManualSync.script(this.app.data.teamId);
   }
 
   async copyScript() {
     const m = Html.byId('syncMsg');
-    try { await navigator.clipboard.writeText(ManualSync.script); m.textContent = 'Скрипт скопирован.'; }
+    try { await navigator.clipboard.writeText(ManualSync.script(this.app.data.teamId)); m.textContent = 'Скрипт скопирован.'; }
     catch (e) {
       const t = Html.byId('script');
       t.focus(); t.select();

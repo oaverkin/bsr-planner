@@ -10,7 +10,7 @@ class SnapshotParser {
   }
 
   static rows(text, make) {
-    return text.trim().split('\n').map(line => make(line.split('|')));
+    return text.split('\n').filter(line => line.trim()).map(line => make(line.split('|')));
   }
 
   static roster(text) {

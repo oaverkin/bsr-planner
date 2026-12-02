@@ -1,6 +1,6 @@
 // Ручная синхронизация без локальной программы: скрипт для консоли браузера на fantasy.espn.com.
 // Скрипт только читает данные и копирует их в буфер обмена как JSON.
-const MANUAL_SYNC_SCRIPT = `(async()=>{const B='https://lm-api-reads.fantasy.espn.com/apis/v3/games/fhl/seasons/2027',L=B+'/segments/0/leagues/1069086703',o={credentials:'include'};
+const MANUAL_SYNC_SCRIPT = `(async()=>{const TID=+prompt('Номер вашей команды (teamId из адреса страницы команды)','__TID__');if(!TID)return;const B='https://lm-api-reads.fantasy.espn.com/apis/v3/games/fhl/seasons/2027',L=B+'/segments/0/leagues/1069086703',o={credentials:'include'};
 const et=x=>new Date(x).toLocaleDateString('en-CA',{timeZone:'America/New_York'});
 const t0=new Date(et(Date.now())+'T12:00:00Z');
 const start=new Date(t0.getTime()-((t0.getUTCDay()+6)%7)*864e5).toISOString().slice(0,10);
@@ -24,7 +24,7 @@ s.settings.proTeams.forEach(t=>{const a=new Set();for(const sp in t.proGamesBySc
 const dr=[];
 try{const seen={},lat0=r.status.latestScoringPeriod;
 for(let sp=spOf(start);sp<=Math.min(spOf(et(Date.now())),lat0);sp++){const x=await fetch(L+'?view=mTransactions2&scoringPeriodId='+sp,o).then(r=>r.json());
-(x.transactions||[]).forEach(t=>{if(t.status!=='EXECUTED'||t.teamId!==8)return;const d=et(t.processDate||t.proposedDate);if(d<start)return;(t.items||[]).forEach(i=>{if(i.type==='DROP'&&i.fromTeamId===8)seen[i.playerId]=d})})}
+(x.transactions||[]).forEach(t=>{if(t.status!=='EXECUTED'||t.teamId!==TID)return;const d=et(t.processDate||t.proposedDate);if(d<start)return;(t.items||[]).forEach(i=>{if(i.type==='DROP'&&i.fromTeamId===8)seen[i.playerId]=d})})}
 const mine=new Set(me.roster.entries.map(e=>e.playerId)),ids=Object.keys(seen).map(Number).filter(i=>!mine.has(i));
 if(ids.length){const x=await fetch(L+'?view=kona_player_info',{credentials:'include',headers:{'x-fantasy-filter':JSON.stringify({players:{filterIds:{value:ids}}})}}).then(r=>r.json());
 x.players.forEach(p=>{const q=p.player;SS(q);dr.push([q.fullName,q.defaultPositionId,q.proTeamId,seen[p.id]])})}}catch(e){}
@@ -32,7 +32,7 @@ const ds={},gm={};
 try{const lat=r.status.latestScoringPeriod,nd=Math.round((new Date(et(Date.now())+'T12:00:00Z')-new Date(start+'T12:00:00Z'))/864e5),days=[];
 for(let i=0;i<=nd;i++)days.push(new Date(new Date(start+'T12:00:00Z').getTime()+i*864e5).toISOString().slice(0,10));
 for(let i=0;i<=nd;i++){const spi=spOf(days[i]);if(spi>lat)continue;const x=await fetch(L+'?view=mBoxscore&scoringPeriodId='+spi,o).then(r=>r.json());
-for(const m of x.schedule){const sd=[m.home,m.away].find(q=>q&&q.teamId===8),ro=sd&&sd.rosterForCurrentScoringPeriod;if(!ro)continue;const o2={};
+for(const m of x.schedule){const sd=[m.home,m.away].find(q=>q&&q.teamId===TID),ro=sd&&sd.rosterForCurrentScoringPeriod;if(!ro)continue;const o2={};
 ro.entries.forEach(e=>{const p=e.playerPoolEntry.player,z=(p.stats||[]).find(q=>q.statSplitTypeId===5&&q.stats&&Object.keys(q.stats).length);if(z)o2[p.fullName]=PK(z.stats,p.defaultPositionId===5).concat([e.lineupSlotId])});
 if(Object.keys(o2).length)ds[days[i]]=o2;break}}
 const res={};
@@ -40,13 +40,14 @@ for(const d of days){try{const j=await fetch('https://site.api.espn.com/apis/sit
 (j.events||[]).forEach(e=>{const c=e.competitions[0],sc={};c.competitors.forEach(x=>sc[x.homeAway]=+x.score||0);const t=e.status.type,det=t.shortDetail||'';res[e.id]=[t.state==='post'?2:t.state==='in'?1:0,sc.home,sc.away,det.includes('SO')?'SO':det.includes('OT')?'OT':'']})}catch(e){}}
 const ab={};s.settings.proTeams.forEach(t=>ab[t.id]=t.abbrev);
 s.settings.proTeams.forEach(t=>{for(const sp in t.proGamesByScoringPeriod)for(const m of t.proGamesByScoringPeriod[sp]){const d=et(m.date);if(d<start||d>end)continue;const h=m.homeProTeamId===t.id,q=res[m.id];(gm[t.id]=gm[t.id]||{})[d]=[ab[h?m.awayProTeamId:m.homeProTeamId]||'?',h?1:0,m.id].concat(q?[q[0],h?q[1]:q[2],h?q[2]:q[1],q[3]]:[0,0,0,''])}})}catch(e){}
-const out=JSON.stringify({start,ts:new Date().toISOString(),acq,roster,sk,g,teams,st,dr,ds,gm});
+const out=JSON.stringify({start,ts:new Date().toISOString(),tid:TID,acq,roster,sk,g,teams,st,dr,ds,gm});
 try{copy(out)}catch(e){}
 console.log('Готово: '+roster.length+' игроков в составе, добавлений на этой неделе: '+(acq.used[acq.cur]||0)+', '+sk.length+' полевых и '+g.length+' вратарей на вейверах. Данные скопированы в буфер обмена.');
 return out})()`;
 
 class ManualSync {
-  static get script() { return MANUAL_SYNC_SCRIPT; }
+  /** Скрипт для консоли браузера; teamId подставляется как значение по умолчанию в вопросе. */
+  static script(teamId) { return MANUAL_SYNC_SCRIPT.replace('__TID__', teamId || ''); }
 
   /** Разбирает вставленный результат скрипта (JSON, возможно в кавычках). */
   static parse(text) {
