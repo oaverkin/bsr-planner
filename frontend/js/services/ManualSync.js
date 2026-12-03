@@ -12,9 +12,10 @@ const acq={cur:r.status.currentMatchupPeriod,used:tc.matchupAcquisitionTotals||{
 const PK=(s,gk)=>{const n=k=>s[k]||0;return gk?[n(0),n(1),n(4),n(6),n(7),Math.round(n(8)/60),n(10),n(11)]:[n(30),n(13),n(14),n(16),n(15),n(17),n(38),n(39),n(22),n(25),Math.floor(n(27)||n(26)),n(28),n(29),n(31),n(32),n(33)]};
 const st={};const SS=p=>{const x=(p.stats||[]).find(z=>z.id==='002027'),s=x&&x.stats;if(!s)return;st[p.fullName]=PK(s,p.defaultPositionId===5)};
 const roster=me.roster.entries.map(e=>{const p=e.playerPoolEntry.player;SS(p);return [p.fullName,p.defaultPositionId,p.proTeamId,e.lineupSlotId===8?1:0,e.acquisitionDate?et(e.acquisitionDate):'']});
-const fa=async(slots,n)=>{const f={players:{filterStatus:{value:['FREEAGENT','WAIVERS']},filterSlotIds:{value:slots},sortPercOwned:{sortPriority:1,sortAsc:false},limit:n,offset:0}};
-const x=await fetch(L+'?view=kona_player_info',{credentials:'include',headers:{'x-fantasy-filter':JSON.stringify(f)}}).then(r=>r.json());
-return x.players.map(p=>{const q=p.player,i=q.injuryStatus;SS(q);return [q.fullName,q.defaultPositionId,q.proTeamId,Math.round((q.ownership&&q.ownership.percentOwned||0)*10)/10,i==='OUT'?'OUT':i==='INJURY_RESERVE'?'IR':i==='DAY_TO_DAY'?'DTD':'',p.status==='WAIVERS'?1:0]})};
+const fq=async(slots,n,sts)=>{const f={players:{filterStatus:{value:sts},filterSlotIds:{value:slots},sortPercOwned:{sortPriority:1,sortAsc:false},limit:n,offset:0}};
+return (await fetch(L+'?view=kona_player_info',{credentials:'include',headers:{'x-fantasy-filter':JSON.stringify(f)}}).then(r=>r.json())).players};
+const fa=async(slots,n)=>{const ps=await fq(slots,n,['FREEAGENT','WAIVERS']),ids=new Set(ps.map(p=>p.id));(await fq(slots,50,['WAIVERS'])).forEach(p=>{if(!ids.has(p.id)){ids.add(p.id);ps.push(p)}});
+return ps.map(p=>{const q=p.player,i=q.injuryStatus;SS(q);return [q.fullName,q.defaultPositionId,q.proTeamId,Math.round((q.ownership&&q.ownership.percentOwned||0)*10)/10,i==='OUT'?'OUT':i==='INJURY_RESERVE'?'IR':i==='DAY_TO_DAY'?'DTD':'',p.status==='WAIVERS'?1:0]})};
 const sk=await fa([0,1,2,4],90),g=await fa([5],14);
 const s=await fetch(B+'?view=proTeamSchedules_wl',o).then(r=>r.json());
 const cn={};s.settings.proTeams.forEach(t=>{for(const sp in t.proGamesByScoringPeriod)for(const m of t.proGamesByScoringPeriod[sp]){const k=Math.round(new Date(et(m.date)+'T12:00:00Z')/864e5)-(+sp);cn[k]=(cn[k]||0)+1}});
