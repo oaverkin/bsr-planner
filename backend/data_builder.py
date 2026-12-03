@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from .espn_client import EspnClient, EspnError
 from .game_results import GameResults
+from .opponents import Opponents
 from .scoring_periods import ScoringPeriods
 from .settings import ET, FORECAST_DAYS, IR_SLOT_ID, WAIVER_STATUS, Settings
 from .stats_packer import StatsPacker
@@ -46,6 +47,9 @@ class PlannerDataBuilder:
         data['dr'] = self._safely(lambda: history.drops(latest, start, today, self._roster_ids(roster_resp), stats), [])
         data['ds'] = self._safely(lambda: history.day_stats(latest, start, today), {})
         data['gm'] = self._safely(lambda: self.game_results.build(schedule, start, end, today), {})
+        cur = data['acq']['cur']
+        data['op'] = self._safely(lambda: Opponents(self.s, self.client).build(
+            cur, lambda ids: history.lineups(latest, start, today, ids)), {})
         data['pa'], data['pt'] = self._safely(lambda: self._planned(want_ids, data, stats), ([], {}))
         return data
 

@@ -27,3 +27,28 @@ tr.sum td.past{color:#555}
 ::selection{background:#FFFF55;color:#000}
 th.off{background:#AA0000;color:#fff}
 th.off small{color:#fff}
+/* Панель «Против соперника»: карточки дней с полосками «я / соперник» и скамейкой */
+.vs-panel{margin-bottom:16px}
+.vsdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr)) 120px;gap:8px}
+@media (max-width:1000px){.vsdays{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.vsd{border:1px solid #5555FF;padding:4px 6px 6px}
+.vsd.past{opacity:.55}
+.vsd.today{border:2px solid #FFFF55}
+.vsd.wk{border-color:#FFFF55}
+.vsd .vh{color:#000;background:#AAAAAA;text-align:center;margin:-4px -6px 5px;padding:1px}
+.vsd.today .vh{background:#FFFF55}
+.vbar{display:flex;align-items:center;gap:6px;font-size:13px;line-height:1.1;margin:3px 0}
+.vbar b{font-weight:400;min-width:20px;text-align:right}
+.vbar .tr{display:flex;flex:1;height:10px}
+.vbar i{display:block;height:10px}
+.vbar .bnn{color:#FF5555;font-size:12px;min-width:22px}
+.vs-panel i.me{background:#FFFF55}
+.vs-panel i.op{background:#55FFFF}
+.vs-panel i.bn{background:repeating-linear-gradient(45deg,#FF5555 0 2px,#0000AA 2px 4px)}
+.vdf{text-align:center;font-size:16px;margin-top:4px}
+.vgl{font-size:12px;color:#55FFFF;text-align:center}
+.vbl{font-size:11px;color:#FF5555;margin-top:4px;border-top:1px dotted #5555FF;padding-top:3px;line-height:1.25}
+.vbl span{color:#AAAAAA}
+.vs-panel .legend{font-size:12px;color:#55FFFF;margin:8px 0 0}
+.vs-panel .legend i{display:inline-block;width:12px;height:10px;margin:0 4px 0 12px;vertical-align:middle}
+.weeks button small.vs{color:#0000AA}

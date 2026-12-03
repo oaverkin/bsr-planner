@@ -20,6 +20,9 @@ const AUTO_SYNC_MS = 5 * 60 * 1000;
 const BENCH_SLOT_ID = 7;
 const IR_SLOT_ID = 8;
 
+// Статусы травм (метки сервера), с которыми игрок не играет: на странице он считается сидящим на скамейке
+const NOT_PLAYING_INJURIES = ['OUT', 'IR', 'SUSP'];
+
 const STORAGE_KEYS = { plans: 'bsr-plans', sync: 'bsr-sync' };
 
 // Колонки статистики (порядок как в таблице ESPN)

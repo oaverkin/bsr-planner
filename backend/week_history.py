@@ -1,4 +1,5 @@
 """То, что уже произошло на этой неделе: статистика по дням и игроки, убранные из состава."""
+from .opponents import Opponents
 from .scoring_periods import ScoringPeriods
 from .settings import GOALIE_POSITION_ID, SINGLE_PERIOD_SPLIT
 from .utils import et_date
@@ -10,16 +11,37 @@ class WeekHistory:
         self.client = client
         self.packer = packer
         self.periods = periods
+        self._boxes = None
+
+    def _week_boxes(self, latest, start, today):
+        """[(дата, боксскор)] за дни недели; запрашиваются один раз на сборку."""
+        if self._boxes is None:
+            self._boxes = [(day, self.client.box_score(sp)) for sp, day in self.periods.week_periods(latest, start, today)]
+        return self._boxes
 
     def day_stats(self, latest, start, today):
         """{дата: {имя: [статы..., слот]}}: кто из вашего состава играл в этот день.
         Слот в конце массива: 7 скамейка, 8 IR (в итог дня ESPN они не входят)."""
         out = {}
-        for sp, day in self.periods.week_periods(latest, start, today):
-            resp = self.client.box_score(sp)
+        for day, resp in self._week_boxes(latest, start, today):
             rows = self._my_day_rows(resp)
             if rows:
                 out[day.isoformat()] = rows
+        return out
+
+    def lineups(self, latest, start, today, team_ids):
+        """{дата: {id команды: [строки Opponents.lineup_row]}} за прошедшие дни недели (сегодня не входит)."""
+        out = {}
+        for day, resp in self._week_boxes(latest, start, today):
+            if day >= today:
+                continue
+            for m in resp.get('schedule', []):
+                for side in (m.get('home'), m.get('away')):
+                    tid = (side or {}).get('teamId')
+                    roster = (side or {}).get('rosterForCurrentScoringPeriod')
+                    if tid in team_ids and roster:
+                        out.setdefault(day.isoformat(), {})[str(tid)] = [
+                            Opponents.lineup_row(e) for e in roster.get('entries', [])]
         return out
 
     def _my_day_rows(self, resp):

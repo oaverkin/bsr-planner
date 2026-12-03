@@ -8,16 +8,18 @@ import time
 import unittest
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from backend.data_builder import PlannerDataBuilder  # noqa: E402
 from backend.espn_client import EspnError  # noqa: E402
 from backend.game_results import GameResults  # noqa: E402
 from backend.http_server import make_server  # noqa: E402
+from backend.opponents import Opponents  # noqa: E402
 from backend.plan_store import PlanStore  # noqa: E402
 from backend.scoring_periods import ScoringPeriods  # noqa: E402
 from backend.settings import ET  # noqa: E402
 from backend.settings import Settings  # noqa: E402
 from backend.stats_packer import StatsPacker  # noqa: E402
+from backend.week_history import WeekHistory  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -69,6 +71,22 @@ class FakeClient:
         return {'transactions': [
             {'status': 'EXECUTED', 'teamId': 8, 'processDate': NOW_MS, 'items': [{'type': 'DROP', 'fromTeamId': 8, 'playerId': 99}]},
             {'status': 'EXECUTED', 'teamId': 8, 'processDate': NOW_MS, 'items': [{'type': 'DROP', 'fromTeamId': 8, 'playerId': 1}]}]}
+
+    def matchups(self):
+        return {'schedule': [
+            {'matchupPeriodId': 9, 'home': {'teamId': 8}, 'away': {'teamId': 5}},
+            {'matchupPeriodId': 10, 'home': {'teamId': 8}, 'away': {'teamId': 7}},
+            {'matchupPeriodId': 10, 'home': {'teamId': 1}, 'away': {'teamId': 2}},
+            {'matchupPeriodId': 11, 'home': {'teamId': 3}, 'away': {'teamId': 8}},
+            {'matchupPeriodId': 13, 'home': {'teamId': 8}, 'away': {'teamId': 4}}]}
+
+    def league_rosters(self):
+        player = lambda name, pos, slot, inj: {'lineupSlotId': slot, 'playerPoolEntry': {'player': {
+            'fullName': name, 'defaultPositionId': pos, 'proTeamId': 9, 'injuryStatus': inj}}}
+        return {'teams': [
+            {'id': 7, 'name': 'Eagles', 'roster': {'entries': [player('Op One', 2, 3, 'ACTIVE'), player('Op Hurt', 4, 7, 'OUT')]}},
+            {'id': 3, 'location': 'Gilead', 'nickname': 'Bumblers', 'roster': {'entries': [player('Op G', 5, 5, 'SUSPENSION')]}},
+            {'id': 5, 'name': 'Old', 'roster': {'entries': []}}]}
 
     def players_by_ids(self, ids):
         return {'players': [{'id': 99, 'player': {'fullName': 'Dropped Guy', 'defaultPositionId': 3, 'proTeamId': 29}}]}
@@ -152,6 +170,53 @@ class BuilderTest(unittest.TestCase):
         s = Settings(team_id=99)
         with self.assertRaises(EspnError):
             PlannerDataBuilder(s, FakeClient()).build()
+
+
+class OpponentsTest(unittest.TestCase):
+    def test_build(self):
+        asked = []
+        op = Opponents(Settings(), FakeClient()).build(10, lambda ids: asked.append(ids) or {'2026-12-01': {}})
+        self.assertEqual(op['m'], {'10': 7, '11': 3})          # текущий и два следующих матча, 13-й дальше
+        self.assertEqual(op['t']['7'], {'n': 'Eagles', 'r': [['Op One', 2, 9, 3, ''], ['Op Hurt', 4, 9, 7, 'OUT']]})
+        self.assertEqual(op['t']['3']['n'], 'Gilead Bumblers')
+        self.assertEqual(op['t']['3']['r'][0][4], 'SUSP')
+        self.assertNotIn('5', op['t'])                          # соперник прошлого матча не нужен
+        self.assertEqual(asked, [[8, 7]])                        # расстановки: свои и текущего соперника
+        self.assertEqual(op['p'], {'2026-12-01': {}})
+        self.assertEqual(Opponents(Settings(), FakeClient()).build(None, lambda ids: {}), {})
+
+    def test_lineups_from_box_scores(self):
+        class Periods:
+            def week_periods(self, latest, start, today):
+                return [(63, date(2026, 11, 30)), (64, date(2026, 12, 1))]
+
+        class Client(FakeClient):
+            calls = 0
+
+            def box_score(self, sp):
+                Client.calls += 1
+                entry = lambda name, pos, slot, stats: {'lineupSlotId': slot, 'playerPoolEntry': {'player': {
+                    'fullName': name, 'defaultPositionId': pos, 'proTeamId': 9,
+                    'stats': [{'statSplitTypeId': 5, 'stats': stats}] if stats else []}}}
+                return {'schedule': [
+                    {'home': {'teamId': 8}, 'away': {'teamId': 7}},       # другой матч без расстановок
+                    {'home': {'teamId': 8, 'rosterForCurrentScoringPeriod': {'entries': [
+                        entry('Me', 2, 3, {'13': 1}), entry('Me G', 5, 5, {'6': 0}), entry('Me Bn', 4, 7, None)]}},
+                     'away': {'teamId': 7, 'rosterForCurrentScoringPeriod': {'entries': [
+                        entry('Op G', 5, 5, {'0': 1, '6': 30})]}}},
+                    {'home': {'teamId': 1, 'rosterForCurrentScoringPeriod': {'entries': [entry('X', 2, 3, {'13': 1})]}}}]}
+
+        h = WeekHistory(Settings(), Client(), StatsPacker(2027), Periods())
+        out = h.lineups(64, date(2026, 11, 30), date(2026, 12, 1), [8, 7])
+        self.assertEqual(list(out), ['2026-11-30'])              # сегодняшний день не входит
+        self.assertEqual(out['2026-11-30']['8'], [['Me', 2, 9, 3, 1], ['Me G', 5, 9, 5, 0], ['Me Bn', 4, 9, 7, 0]])
+        self.assertEqual(out['2026-11-30']['7'], [['Op G', 5, 9, 5, 1]])
+        h.day_stats(64, date(2026, 11, 30), date(2026, 12, 1))
+        self.assertEqual(Client.calls, 2)                         # боксскоры запрошены один раз на оба расчёта
+
+    def test_payload_has_opponents(self):
+        d = PlannerDataBuilder(Settings(), FakeClient(), GameResults(FakeBoard())).build()
+        self.assertEqual(d['op']['m'], {'10': 7, '11': 3})
 
 
 class ConfigStoreTest(unittest.TestCase):

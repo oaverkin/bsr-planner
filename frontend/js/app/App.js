@@ -10,6 +10,7 @@ class App {
     this.liveApi = new LiveApi();
     this.planSync = new PlanSync(this);
     this.dayPanel = new DayPanel(this);
+    this.compare = new MatchupCompare(this.data, this.calendar, this.today);
     this.statsToggle = new StatsToggle();
     this.live = false;
 
@@ -17,6 +18,7 @@ class App {
     this.tiles = new SummaryTiles();
     this.warnings = new WarningsBox();
     this.roster = new RosterTable(this);
+    this.matchupPanel = new MatchupPanel(this);
     this.agents = new FreeAgentList(this);
     this.syncPanel = new SyncPanel(this);
 
@@ -49,6 +51,12 @@ class App {
   replacePlans(plans) {
     this.plans = plans;
     this.plan = this.planFor(this.week.start);
+  }
+
+  /** Сравнение с соперником по дням недели (по её плану) или null, если соперник неизвестен. */
+  compareFor(start) {
+    const cur = start === this.week.start;
+    return this.compare.days(cur ? this.week : new Week(start, this.calendar), cur ? this.plan : this.planFor(start));
   }
 
   _pickWeeks() { this.weeks = this.calendar.weeksFrom(this.today, WEEKS_SHOWN, this.data.dataEnd); }
@@ -131,6 +139,7 @@ class App {
     const summary = new PlanSummary(this.plan, this.calc, this.limits, this.today);
     this.tiles.render(summary);
     this.warnings.render(summary, this.data.roster.length === 0);
+    this.matchupPanel.render();
     this.rosterShown = this.roster.render(summary);
     this.agentsShown = this.agents.render();
     this.statsToggle.updateAllButtons(this.rosterShown, this.agentsShown);

@@ -62,6 +62,14 @@ class EspnClient:
     def transactions(self, scoring_period):
         return self.get('%s?view=mTransactions2&scoringPeriodId=%d' % (self.league, scoring_period))
 
+    def matchups(self):
+        """Расписание матчей лиги: кто с кем играет в каждом матче."""
+        return self.get('%s?view=mMatchupScore' % self.league)
+
+    def league_rosters(self):
+        """Составы всех команд лиги с текущей расстановкой и травмами."""
+        return self.get('%s?view=mRoster&view=mTeam' % self.league)
+
     def players_by_ids(self, ids):
         f = {'players': {'filterIds': {'value': list(ids)}}}   # без limit: ESPN требует к нему сортировку
         return self.get('%s?view=kona_player_info' % self.league, filt=f)

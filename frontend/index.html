@@ -25,6 +25,13 @@
 <div class="tools weeks" id="weeks" role="tablist" aria-label="Неделя"></div>
 <div class="warnbox" id="warn"></div>
 
+<section class="panel vs-panel" id="vsPanel" style="display:none">
+  <h2 id="vsTitle">Против соперника</h2>
+  <div class="vsdays" id="vsDays"></div>
+  <p class="legend"><i class="me"></i>мои игры в слотах<i class="op"></i>соперник<i class="bn"></i>играет, но на скамейке (травма без IR, не влез, лишний вратарь, не поставили)</p>
+  <p class="note">Прошедшие дни — как было на самом деле (боксскор ESPN). Мои будущие дни — по плану недели, как в таблице. Соперник: сегодня — его текущая расстановка, дальше — его состав на сегодня в лучшей расстановке. IR не учитывается, DTD считаются играющими.</p>
+</section>
+
 <div class="layout">
   <section class="panel">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -68,6 +75,7 @@
 <script src="js/domain/WeekPlan.js"></script>
 <script src="js/domain/PlanSummary.js"></script>
 <script src="js/domain/DayTotals.js"></script>
+<script src="js/domain/MatchupCompare.js"></script>
 <script src="js/services/LocalStore.js"></script>
 <script src="js/services/Repositories.js"></script>
 <script src="js/services/LiveApi.js"></script>
@@ -78,6 +86,7 @@
 <script src="js/ui/WeekTabs.js"></script>
 <script src="js/ui/SummaryTiles.js"></script>
 <script src="js/ui/DayPanel.js"></script>
+<script src="js/ui/MatchupPanel.js"></script>
 <script src="js/ui/RosterTable.js"></script>
 <script src="js/ui/FreeAgentList.js"></script>
 <script src="js/ui/SyncPanel.js"></script>
