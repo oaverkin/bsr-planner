@@ -35,12 +35,19 @@ class FakeClient:
                 {'lineupSlotId': 8, 'playerPoolEntry': {'player': {
                     'fullName': 'C D', 'defaultPositionId': 4, 'proTeamId': 4}}}]}}]}
 
-    def free_agents(self, slots, limit):
+    def free_agents(self, slots, limit, statuses=('FREEAGENT', 'WAIVERS')):
         goalie = slots == [5]
-        return {'players': [{'id': 500, 'status': 'WAIVERS', 'player': {
+        top = {'id': 500, 'status': 'WAIVERS', 'player': {
             'fullName': 'E F', 'defaultPositionId': 5 if goalie else 3, 'proTeamId': 7,
             'injuryStatus': 'OUT', 'ownership': {'percentOwned': 41.234},
-            'stats': [{'id': '002027', 'stats': {'0': 16, '1': 14, '8': 3600, '10': 1.68, '11': 0.9325}}]}}]}
+            'stats': [{'id': '002027', 'stats': {'0': 16, '1': 14, '8': 3600, '10': 1.68, '11': 0.9325}}]}}
+        if list(statuses) != ['WAIVERS']:
+            return {'players': [top]}
+        # только вейверы: тот же игрок из верхушки списка и малоизвестный, не попавший в первые limit
+        low = {'id': 600, 'status': 'WAIVERS', 'player': {
+            'fullName': 'Low Owned', 'defaultPositionId': 5 if goalie else 4, 'proTeamId': 7,
+            'ownership': {'percentOwned': 3.87}}}
+        return {'players': [top, low]}
 
     def pro_schedule(self):
         # период = дата ET - смещение; сегодня пусть будет период 64
@@ -96,6 +103,10 @@ class BuilderTest(unittest.TestCase):
         self.assertEqual(d['roster'][0][:4], ['A B', 1, 9, 0])
         self.assertEqual(d['roster'][1][:4], ['C D', 4, 4, 1])
         self.assertEqual(d['sk'][0][3:], [41.2, 'OUT', 1, 500])
+        # все игроки с вейверов добавлены, даже вне первых 90; повторов нет
+        self.assertEqual([r[6] for r in d['sk']], [500, 600])
+        self.assertEqual([r[6] for r in d['g']], [500, 600])
+        self.assertEqual(d['sk'][1][3:6], [3.9, '', 1])
         self.assertEqual(list(d['teams']), ['9'])
         self.assertEqual(d['acq'], {'cur': 10, 'used': {'10': 4}})
         self.assertIn('A B', d['st'])
