@@ -3,7 +3,7 @@ class PlayerStatsView {
   static format(label, v) {
     if (v == null) return '-';
     if (label === 'ATOI') {
-      const s = Math.round(v);
+      const s = Math.floor(v);   // ESPN отбрасывает доли секунды: 21:39.875 показывается как 21:39
       return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
     }
     if (label === '+/-') return v > 0 ? '+' + v : '' + v;

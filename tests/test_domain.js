@@ -4,11 +4,11 @@ const root = path.join(__dirname, '..', 'frontend', 'js');
 const order = [
   'config/constants.js', 'config/matchups.js', 'utils/DateUtil.js', 'utils/SnapshotParser.js', 'data/snapshot.js',
   'domain/LeagueCalendar.js', 'domain/Week.js', 'domain/Schedule.js', 'domain/LeagueData.js', 'domain/AcquisitionLimit.js',
-  'domain/PlayerRules.js', 'domain/SlotCalculator.js', 'domain/WeekPlan.js', 'domain/PlanSummary.js', 'domain/DayTotals.js', 'ui/StatsToggle.js', 'services/PlanMerger.js',
+  'domain/PlayerRules.js', 'domain/SlotCalculator.js', 'domain/WeekPlan.js', 'domain/PlanSummary.js', 'domain/DayTotals.js', 'ui/StatsToggle.js', 'ui/PlayerStatsView.js', 'services/PlanMerger.js',
 ];
 const src = order.map(f => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
-const api = new Function(src + '\nreturn {DateUtil,LeagueCalendar,Week,Schedule,LeagueData,AcquisitionLimit,SlotCalculator,WeekPlan,PlanMerger,PlayerRules,DayTotals,StatsToggle,MATCHUPS};')();
-const { DateUtil, LeagueCalendar, Week, Schedule, LeagueData, AcquisitionLimit, SlotCalculator, WeekPlan, PlanMerger, PlayerRules, DayTotals, StatsToggle, MATCHUPS } = api;
+const api = new Function(src + '\nreturn {DateUtil,LeagueCalendar,Week,Schedule,LeagueData,AcquisitionLimit,SlotCalculator,WeekPlan,PlanMerger,PlayerRules,DayTotals,StatsToggle,PlayerStatsView,MATCHUPS};')();
+const { DateUtil, LeagueCalendar, Week, Schedule, LeagueData, AcquisitionLimit, SlotCalculator, WeekPlan, PlanMerger, PlayerRules, DayTotals, StatsToggle, PlayerStatsView, MATCHUPS } = api;
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('ok  ' + name); };
@@ -126,6 +126,14 @@ test('DayTotals: итог дня как в ESPN (без скамейки и IR, 
   assert.strictEqual(g.values[2], 2);
   assert.ok(Math.abs(g.values[7] - 26 / 28) < 1e-9);
   assert.strictEqual(DayTotals.compute({}, true), null);
+});
+
+test('ATOI: доли секунды отбрасываются, как в ESPN', () => {
+  // реальный день: 8 игроков, в сумме 10399 с, среднее 1299.875 → ESPN показывает 21:39
+  const tois = [1189, 1572, 1565, 1096, 1353, 1424, 945, 1255];
+  const rows = Object.fromEntries(tois.map((t, i) => [i, [1, 0, 0, 0, 0, 0, 0, 0, 0, 20, t, 0, 0, 0, 0, 0, 3]]));
+  assert.strictEqual(PlayerStatsView.format('ATOI', DayTotals.compute(rows, false).values[9]), '21:39');
+  assert.strictEqual(PlayerStatsView.format('ATOI', 59.99), '0:59');
 });
 
 test('убранные игроки добавляются в план как «locked»', () => {

@@ -25,5 +25,5 @@ class StatsPacker:
         if goalie:
             return [n(0), n(1), n(4), n(6), n(7), round(n(8) / 60), round(n(10), 3), round(n(11), 4)]
         row = [n(k) for k in self.SKATER_IDS]
-        row[10] = round(n(27) or n(self.TOI_TOTAL_ID))   # ATOI в секундах
+        row[10] = int(n(27) or n(self.TOI_TOTAL_ID))   # ATOI в секундах; доли отбрасываем, как ESPN
         return row

@@ -9,7 +9,7 @@ const r=await fetch(L+'?forTeamId=8&view=mRoster&view=mTeam&view=mStatus',o).the
 const me=r.teams.find(t=>t.id===8);
 const tc=me.transactionCounter||{};
 const acq={cur:r.status.currentMatchupPeriod,used:tc.matchupAcquisitionTotals||{}};
-const PK=(s,gk)=>{const n=k=>s[k]||0;return gk?[n(0),n(1),n(4),n(6),n(7),Math.round(n(8)/60),n(10),n(11)]:[n(30),n(13),n(14),n(16),n(15),n(17),n(38),n(39),n(22),n(25),Math.round(n(27)||n(26)),n(28),n(29),n(31),n(32),n(33)]};
+const PK=(s,gk)=>{const n=k=>s[k]||0;return gk?[n(0),n(1),n(4),n(6),n(7),Math.round(n(8)/60),n(10),n(11)]:[n(30),n(13),n(14),n(16),n(15),n(17),n(38),n(39),n(22),n(25),Math.floor(n(27)||n(26)),n(28),n(29),n(31),n(32),n(33)]};
 const st={};const SS=p=>{const x=(p.stats||[]).find(z=>z.id==='002027'),s=x&&x.stats;if(!s)return;st[p.fullName]=PK(s,p.defaultPositionId===5)};
 const roster=me.roster.entries.map(e=>{const p=e.playerPoolEntry.player;SS(p);return [p.fullName,p.defaultPositionId,p.proTeamId,e.lineupSlotId===8?1:0,e.acquisitionDate?et(e.acquisitionDate):'']});
 const fa=async(slots,n)=>{const f={players:{filterStatus:{value:['FREEAGENT','WAIVERS']},filterSlotIds:{value:slots},sortPercOwned:{sortPriority:1,sortAsc:false},limit:n,offset:0}};
