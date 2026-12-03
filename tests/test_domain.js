@@ -4,11 +4,11 @@ const root = path.join(__dirname, '..', 'frontend', 'js');
 const order = [
   'config/constants.js', 'config/matchups.js', 'utils/DateUtil.js', 'utils/SnapshotParser.js', 'data/snapshot.js',
   'domain/LeagueCalendar.js', 'domain/Week.js', 'domain/Schedule.js', 'domain/LeagueData.js', 'domain/AcquisitionLimit.js',
-  'domain/PlayerRules.js', 'domain/SlotCalculator.js', 'domain/WeekPlan.js', 'domain/PlanSummary.js', 'domain/DayTotals.js', 'ui/StatsToggle.js', 'ui/PlayerStatsView.js', 'services/PlanMerger.js',
+  'domain/PlayerRules.js', 'domain/SlotCalculator.js', 'domain/WeekPlan.js', 'domain/PlanSummary.js', 'domain/DayTotals.js', 'domain/MatchupCompare.js', 'ui/StatsToggle.js', 'ui/PlayerStatsView.js', 'services/PlanMerger.js',
 ];
 const src = order.map(f => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
-const api = new Function(src + '\nreturn {DateUtil,LeagueCalendar,Week,Schedule,LeagueData,AcquisitionLimit,SlotCalculator,WeekPlan,PlanMerger,PlayerRules,DayTotals,StatsToggle,PlayerStatsView,MATCHUPS};')();
-const { DateUtil, LeagueCalendar, Week, Schedule, LeagueData, AcquisitionLimit, SlotCalculator, WeekPlan, PlanMerger, PlayerRules, DayTotals, StatsToggle, PlayerStatsView, MATCHUPS } = api;
+const api = new Function(src + '\nreturn {DateUtil,LeagueCalendar,Week,Schedule,LeagueData,AcquisitionLimit,SlotCalculator,WeekPlan,PlanMerger,PlayerRules,DayTotals,MatchupCompare,StatsToggle,PlayerStatsView,MATCHUPS};')();
+const { DateUtil, LeagueCalendar, Week, Schedule, LeagueData, AcquisitionLimit, SlotCalculator, WeekPlan, PlanMerger, PlayerRules, DayTotals, MatchupCompare, StatsToggle, PlayerStatsView, MATCHUPS } = api;
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('ok  ' + name); };
@@ -139,6 +139,59 @@ test('ATOI: доли секунды отбрасываются, как в ESPN',
 test('убранные игроки добавляются в план как «locked»', () => {
   const plan = WeekPlan.fresh([{ name: 'A', pos: 2, team: 1, ir: false }], '2026-11-30', [{ name: 'Gone', pos: 2, team: 1, date: '2026-12-01' }]);
   assert.ok(plan.withDrops([]).players.length >= 1);
+});
+
+// Соперник в матче 10 (30 ноября – 6 декабря): команда 7. Сегодня 2 декабря.
+// Команда НХЛ 1 играет 1, 2 и 4 декабря, команда 2 — только 1 декабря.
+const vsData = () => {
+  const d = new LeagueData();
+  d.apply({ roster: [], sk: [], g: [], start: '2026-11-30', tid: 8,
+            teams: { 1: ['AAA', ['2026-12-01', '2026-12-02', '2026-12-04']], 2: ['BBB', ['2026-12-01']] },
+            op: { m: { 10: 7 }, t: { 7: { n: 'Eagles', r: [
+              ...Array.from({ length: 12 }, (_, i) => ['F' + i + ' X', 2, 1, 3, '']),
+              ['Hurt Guy', 3, 1, 7, 'OUT'], ['Doubt Guy', 4, 1, 4, 'DTD'], ['On IR', 4, 1, 8, 'IR'],
+              ['G1 A', 5, 1, 5, ''], ['G2 B', 5, 1, 5, ''], ['G3 C', 5, 1, 7, '']] } },
+                  p: { '2026-12-01': {
+                    8: [['Me F', 2, 1, 3, 1], ['Me Bench', 2, 2, 7, 0], ['Me IR', 2, 1, 8, 0], ['Me G', 5, 1, 5, 0]],
+                    7: [['Op F', 2, 1, 3, 1], ['Op G', 5, 2, 5, 1]] } } } });
+  return d;
+};
+
+test('MatchupCompare: соперник по матчу недели', () => {
+  const vs = new MatchupCompare(vsData(), cal, '2026-12-02');
+  assert.strictEqual(vs.opponentOf('2026-11-30').name, 'Eagles');
+  assert.strictEqual(vs.opponentOf('2026-12-07'), null);
+  assert.strictEqual(vs.days(new Week('2026-12-07', cal), new WeekPlan([])), null);
+});
+
+test('MatchupCompare: прошедший день по боксскору — скамейка с игрой считается, IR нет, вратарь без старта не играл', () => {
+  const vs = new MatchupCompare(vsData(), cal, '2026-12-02');
+  const d = vs.days(week, new WeekPlan([]))[1];   // 1 декабря
+  assert.ok(d.past);
+  assert.deepStrictEqual([d.me.sk, d.me.g, d.me.benchSk], [1, 0, 1]);
+  assert.deepStrictEqual(d.me.names, [{ name: 'Me Bench', why: 'bench' }]);
+  assert.deepStrictEqual([d.op.sk, d.op.g], [1, 1]);
+});
+
+test('MatchupCompare: сегодня у соперника его расстановка, травмированный на скамейке', () => {
+  const vs = new MatchupCompare(vsData(), cal, '2026-12-02');
+  const d = vs.days(week, new WeekPlan([]))[2];   // 2 декабря
+  assert.ok(d.today);
+  // 12 F и D (DTD) стоят в слотах и считаются; на скамейке травмированный и третий вратарь
+  assert.deepStrictEqual([d.op.sk, d.op.g, d.op.benchSk, d.op.benchG], [13, 2, 1, 1]);
+  assert.deepStrictEqual(d.op.names.map(n => n.why), ['inj', 'bench']);
+});
+
+test('MatchupCompare: будущий день соперника — лучшая расстановка, лишние на скамейке, DTD играет', () => {
+  const vs = new MatchupCompare(vsData(), cal, '2026-12-02');
+  const plan = new WeekPlan([P('Mine', 2)]);
+  const d = vs.days(week, plan)[4];   // 4 декабря
+  // 12 F: 9 в F, 2 в UTIL, 1 не влез; D (DTD) в слоте D; OUT на скамейке; IR не считается
+  assert.deepStrictEqual([d.op.sk, d.op.benchSk, d.op.g, d.op.benchG], [12, 2, 2, 1]);
+  assert.deepStrictEqual(d.op.names.map(n => n.why), ['inj', 'over', 'g3']);
+  assert.strictEqual(d.me.sk, 1);     // свой день — по плану
+  const t = MatchupCompare.totals(vs.days(week, plan));
+  assert.strictEqual(t.op.bench, 2 + 3);   // 2 дек: травма и вратарь; 4 дек: травма, не влез, вратарь
 });
 
 console.log('\nПройдено тестов: ' + passed);

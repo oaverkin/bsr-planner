@@ -47,6 +47,7 @@ nhl_fantasy_planner/
 │   ├── scoring_periods.py       ScoringPeriods: соответствие даты и игрового периода ESPN
 │   ├── week_history.py          WeekHistory: статистика по дням и убранные игроки за неделю
 │   ├── game_results.py          Scoreboard, GameResults: соперники и счета матчей по дням
+│   ├── opponents.py             Opponents: соперники по матчам лиги и их составы
 │   ├── plan_store.py            PlanStore: чтение и запись планов в espn_plans.json
 │   ├── data_builder.py          PlannerDataBuilder: состав, вейверы, расписание, добавления, дни
 │   ├── http_server.py           PlannerHandler: статические файлы и /api/ping, /api/data, /api/plans
@@ -68,11 +69,12 @@ nhl_fantasy_planner/
 │       │   ├── SlotCalculator   заполнение слотов, скамейка, вклад игрока
 │       │   ├── WeekPlan         план недели: добавить, убрать, IR, дата действия
 │       │   ├── PlanSummary      итоговые числа и предупреждения
-│       │   └── DayTotals        итог за день как строка TOTALS в ESPN
+│       │   ├── DayTotals        итог за день как строка TOTALS в ESPN
+│       │   └── MatchupCompare   сравнение с соперником: игры в слотах и скамейка по дням
 │       ├── services/            LocalStore, Repositories, LiveApi, PlanMerger,
 │       │                        PlanSync (файл планов espn_plans.json)
-│       ├── ui/                  отрисовка: WeekTabs, SummaryTiles, RosterTable, DayPanel, FreeAgentList,
-│       │                        PlayerStatsView, StatsToggle, SyncPanel
+│       ├── ui/                  отрисовка: WeekTabs, SummaryTiles, MatchupPanel, RosterTable, DayPanel,
+│       │                        FreeAgentList, PlayerStatsView, StatsToggle, SyncPanel
 │       ├── app/                 App (состояние и перерисовка), EventBinder (события)
 │       └── main.js              запуск
 └── tests/
@@ -96,6 +98,10 @@ nhl_fantasy_planner/
 
 ## Что добавлено в последних версиях
 
+- **Панель «Против соперника»**: по каждому дню недели — сколько ваших игроков играет в слотах и сколько у
+  соперника, разница, вратари и скамейка (с фамилиями: травма без IR, не влез, лишний вратарь, не поставили).
+  Прошедшие дни — как было в ESPN, свои будущие — по плану, у соперника — его состав на сегодня. IR не учитывается,
+  DTD считаются играющими. Во вкладках недель видно соперника и общий счёт игр на текущую и две следующие недели.
 - **Панель дня**: клик по дате в шапке (Пн30 и т.д.) раскрывает игроков с играми в этот день: соперник, счёт, статистика
   матча (для будущих дней — сезонная), строка «Общая (TOTALS)» как в ESPN, отдельно для вратарей. Игроки на IR не
   учитываются. Показываются три недели.
@@ -183,6 +189,7 @@ nhl_fantasy_planner/
 │   ├── scoring_periods.py       ScoringPeriods: maps dates to ESPN scoring periods
 │   ├── week_history.py          WeekHistory: per-day stats and dropped players for the week
 │   ├── game_results.py          Scoreboard, GameResults: opponents and scores of games by day
+│   ├── opponents.py             Opponents: league matchup opponents and their rosters
 │   ├── plan_store.py            PlanStore: reads and writes plans in espn_plans.json
 │   ├── data_builder.py          PlannerDataBuilder: roster, waivers, schedule, acquisitions, days
 │   ├── http_server.py           PlannerHandler: static files and /api/ping, /api/data, /api/plans
@@ -204,11 +211,12 @@ nhl_fantasy_planner/
 │       │   ├── SlotCalculator   slot filling, bench, player contribution
 │       │   ├── WeekPlan         week plan: add, drop, IR, effective date
 │       │   ├── PlanSummary      totals and warnings
-│       │   └── DayTotals        day totals like ESPN's TOTALS row
+│       │   ├── DayTotals        day totals like ESPN's TOTALS row
+│       │   └── MatchupCompare   comparison with the opponent: games in slots and bench by day
 │       ├── services/            LocalStore, Repositories, LiveApi, PlanMerger,
 │       │                        PlanSync (plans file espn_plans.json)
-│       ├── ui/                  rendering: WeekTabs, SummaryTiles, RosterTable, DayPanel, FreeAgentList,
-│       │                        PlayerStatsView, StatsToggle, SyncPanel
+│       ├── ui/                  rendering: WeekTabs, SummaryTiles, MatchupPanel, RosterTable, DayPanel,
+│       │                        FreeAgentList, PlayerStatsView, StatsToggle, SyncPanel
 │       ├── app/                 App (state and re-rendering), EventBinder (events)
 │       └── main.js              startup
 └── tests/
@@ -231,6 +239,10 @@ nhl_fantasy_planner/
 
 ## Recent features
 
+- **"Vs opponent" panel**: for each day of the week, how many of your players play in slots versus the opponent's,
+  the difference, goalies and the bench (with names: injured but not on IR, no room, extra goalie, not started).
+  Past days come from ESPN, your future days from the plan, the opponent's from their current roster. IR is ignored,
+  DTD players count as playing. Week tabs show the opponent and the total game count for the current and next two weeks.
 - **Day panel**: click a date in the header (Mon 30, etc.) to list the players with games that day: opponent, score,
   game stats (season stats for future days), and an ESPN-style "TOTALS" row, with goalies separate. IR players are
   excluded. Three weeks are shown.

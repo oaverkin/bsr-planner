@@ -11,6 +11,7 @@ class LeagueData {
     this.acq = { cur: null, used: {} };
     this.drops = [];        // убранные на этой неделе: { name, pos, team, date }
     this.dayStats = {};     // { дата: { имя: [статы за день..., слот] } }
+    this.opp = { m: {}, t: {}, p: {} };   // соперники: { m: {матч: id}, t: {id: {n, r}}, p: {дата: {id: расстановка}} }
     this.games = {};        // { команда: { дата: [соперник, дома, id игры, состояние, голы свои, чужие, OT/SO] } }
     this.dataEnd = DEFAULT_DATA_END;
     this.timestamp = null;
@@ -51,6 +52,7 @@ class LeagueData {
     this.drops = (d.dr || []).map(a => ({ name: a[0], pos: +a[1], team: +a[2], date: a[3] }));
     this.dayStats = d.ds || {};
     this.games = d.gm || {};
+    this.opp = { m: {}, t: {}, p: {}, ...(d.op || {}) };
     this.timestamp = d.ts || null;
     if (d.tn) this.teamName = d.tn;
     if (d.tid) this.teamId = d.tid;
