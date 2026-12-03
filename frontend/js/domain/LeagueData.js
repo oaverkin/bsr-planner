@@ -36,7 +36,7 @@ class LeagueData {
     return !!(d && d.roster && d.sk && d.g && d.teams && d.start);
   }
 
-  /** Подставляет данные ESPN (формат ответа сервера или консольного скрипта). */
+  /** Подставляет данные ESPN в формате ответа сервера (/api/data). */
   apply(d) {
     this.schedule = new Schedule(d.teams);
     this.stats = d.st || {};

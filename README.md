@@ -20,9 +20,6 @@ python3 run.py
 Откроется страница http://127.0.0.1:8765, кнопка «Обновить данные с ESPN» тянет состав, вейверы, расписание и
 статистику. Остановить программу: `Ctrl+C`. Планы недель сохраняются в `espn_plans.json` рядом с программой.
 
-Без Python: `python3 tools/bundle.py` соберёт всё в один файл `dist/planner.html`. Он открывается двойным кликом;
-данные ESPN в этом режиме обновляются вручную (скрипт для консоли браузера, кнопка покажет инструкцию).
-
 ## Как запустить тесты
 
 Из корня проекта:
@@ -72,13 +69,12 @@ nhl_fantasy_planner/
 │       │   ├── WeekPlan         план недели: добавить, убрать, IR, дата действия
 │       │   ├── PlanSummary      итоговые числа и предупреждения
 │       │   └── DayTotals        итог за день как строка TOTALS в ESPN
-│       ├── services/            LocalStore, Repositories, LiveApi, ManualSync, PlanMerger,
+│       ├── services/            LocalStore, Repositories, LiveApi, PlanMerger,
 │       │                        PlanSync (файл планов espn_plans.json)
 │       ├── ui/                  отрисовка: WeekTabs, SummaryTiles, RosterTable, DayPanel, FreeAgentList,
 │       │                        PlayerStatsView, StatsToggle, SyncPanel
 │       ├── app/                 App (состояние и перерисовка), EventBinder (события)
 │       └── main.js              запуск
-├── tools/bundle.py              сборка в один HTML (dist/planner.html)
 └── tests/
     ├── test_backend.py          сервер, сборка данных, планы, игровые периоды (python3 -m unittest discover tests)
     └── test_domain.js           слоты, лимит добавлений, итоги дня, план недели, слияние планов (node tests/test_domain.js)
@@ -123,7 +119,6 @@ nhl_fantasy_planner/
 Ключи `espn_s2` и `SWID` равны входу в ваш аккаунт ESPN, никому их не передавайте. Другая лига: вставьте ссылку на её
 команду при первом запуске (или поменяйте `league_id` в `espn_config.json`), а календарь матчей в `frontend/js/config/matchups.js`.
 Сезон можно закрепить вручную, добавив `season_override` в `espn_config.json`.
-В режиме без Python скрипт для консоли спросит `teamId` при запуске.
 
 ## Как добавлять функции
 
@@ -160,9 +155,6 @@ your browser's developer tools: Application → Cookies) and the link to your te
 in `espn_config.json` (git-ignored). The season is derived from the date; the team from the link or from your `SWID`.
 The page opens at http://127.0.0.1:8765; the "Обновить данные с ESPN" (refresh) button loads the roster, waivers,
 schedule and stats. Stop the program with `Ctrl+C`. Weekly plans are saved to `espn_plans.json` next to the program.
-
-Without Python: `python3 tools/bundle.py` builds a single file, `dist/planner.html`, which opens by double-click.
-In that mode ESPN data is refreshed manually (a browser-console script; the button shows the instructions).
 
 ## Running the tests
 
@@ -213,13 +205,12 @@ nhl_fantasy_planner/
 │       │   ├── WeekPlan         week plan: add, drop, IR, effective date
 │       │   ├── PlanSummary      totals and warnings
 │       │   └── DayTotals        day totals like ESPN's TOTALS row
-│       ├── services/            LocalStore, Repositories, LiveApi, ManualSync, PlanMerger,
+│       ├── services/            LocalStore, Repositories, LiveApi, PlanMerger,
 │       │                        PlanSync (plans file espn_plans.json)
 │       ├── ui/                  rendering: WeekTabs, SummaryTiles, RosterTable, DayPanel, FreeAgentList,
 │       │                        PlayerStatsView, StatsToggle, SyncPanel
 │       ├── app/                 App (state and re-rendering), EventBinder (events)
 │       └── main.js              startup
-├── tools/bundle.py              builds one HTML file (dist/planner.html)
 └── tests/
     ├── test_backend.py          server, data building, plans, scoring periods (python3 -m unittest discover tests)
     └── test_domain.js           slots, acquisition limit, day totals, week plan, plan merging (node tests/test_domain.js)
@@ -263,7 +254,6 @@ Anyone in the same league can use the app with their own team:
 `espn_s2` and `SWID` are equivalent to logging in to your ESPN account, so never share them. For another league paste its
 team link on the first run (or edit `league_id` in `espn_config.json`) and update the matchup calendar in
 `frontend/js/config/matchups.js`. To pin the season manually, add `season_override` to `espn_config.json`.
-In no-Python mode the console script asks for `teamId` when it runs.
 
 ## Adding features
 
