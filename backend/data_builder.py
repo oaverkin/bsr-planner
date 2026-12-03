@@ -85,8 +85,18 @@ class PlannerDataBuilder:
                         1 if e.get('lineupSlotId') == IR_SLOT_ID else 0, acquired])
         return out
 
+    WAIVERS_LIMIT = 50   # на вейверах обычно несколько недавно сброшенных игроков
+
     def _free_agents(self, slots, limit, stats):
-        return [self._agent_row(e, stats) for e in self.client.free_agents(slots, limit).get('players', [])]
+        """Первые limit по проценту владения плюс все игроки на вейверах: недавно сброшенный
+        игрок с низким владением (например, 108-й по списку) иначе не попал бы в список."""
+        entries = self.client.free_agents(slots, limit).get('players', [])
+        seen = {e.get('id') for e in entries}
+        for e in self.client.free_agents(slots, self.WAIVERS_LIMIT, (WAIVER_STATUS,)).get('players', []):
+            if e.get('id') not in seen:
+                seen.add(e.get('id'))
+                entries.append(e)
+        return [self._agent_row(e, stats) for e in entries]
 
     def _agent_row(self, entry, stats):
         q = entry['player']
