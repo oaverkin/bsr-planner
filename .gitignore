@@ -1,5 +1,4 @@
 espn_config.json
 __pycache__/
-dist/
 *.pyc
 espn_plans.json

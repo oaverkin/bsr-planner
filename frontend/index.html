@@ -22,19 +22,6 @@
 </div>
 <div style="margin-bottom:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="add" id="syncBtn" type="button">Обновить данные с ESPN</button><span class="note" style="margin:0" id="synced">Данные сняты с ESPN 1 декабря, 10:45 по Киеву</span><span class="note" style="margin:0" id="plansInfo"></span></div>
 <div class="warnbox" id="syncReport" style="background:var(--amber-soft);color:var(--amber);border-color:rgba(255,200,87,.35);margin-bottom:12px"></div>
-<div id="syncBox" style="display:none;margin-bottom:16px">
-  <h2>Обновление данных с ESPN (только чтение)</h2>
-  <ol style="margin:8px 0 8px 18px;padding:0">
-    <li>Откройте свою команду на fantasy.espn.com в браузере, где вы вошли в аккаунт.</li>
-    <li>Откройте консоль разработчика (F12, вкладка Console), вставьте скрипт ниже и нажмите Enter. Он скопирует данные в буфер обмена.</li>
-    <li>Вставьте скопированное в поле ниже и нажмите «Применить».</li>
-  </ol>
-  <p class="note" style="margin:0 0 6px">Ваш план (добавления, вычеркнутые игроки, IR) сохраняется. Если игрока из плана забрала другая команда, он уберётся из плана, и страница сообщит об этом. Скрипт только читает данные вашей лиги и ничего не отправляет. Скрипт забирает расписание на 4 недели, начиная с текущей.</p>
-  <div class="tools"><button type="button" id="copyScript">Скопировать скрипт</button></div>
-  <textarea id="script" readonly rows="5" style="width:100%;font:13px var(--mono);background:#000;color:#55FFFF;border:2px inset #AAAAAA;padding:6px"></textarea>
-  <textarea id="paste" rows="3" placeholder="Сюда вставьте результат скрипта" style="width:100%;margin-top:8px;font:12px var(--mono);background:#000;color:#55FFFF;border:2px inset #AAAAAA;padding:6px"></textarea>
-  <div class="tools"><button type="button" class="add" id="applySync">Применить</button><span id="syncMsg" class="note" style="margin:0"></span></div>
-</div>
 <div class="tools weeks" id="weeks" role="tablist" aria-label="Неделя"></div>
 <div class="warnbox" id="warn"></div>
 
@@ -84,7 +71,6 @@
 <script src="js/services/LocalStore.js"></script>
 <script src="js/services/Repositories.js"></script>
 <script src="js/services/LiveApi.js"></script>
-<script src="js/services/ManualSync.js"></script>
 <script src="js/services/PlanMerger.js"></script>
 <script src="js/services/PlanSync.js"></script>
 <script src="js/ui/StatsToggle.js"></script>

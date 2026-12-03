@@ -1,12 +1,11 @@
-// Блок синхронизации с ESPN: кнопка, подписи, отчёт об изменениях и ручной режим.
+// Блок синхронизации с ESPN: кнопка, подписи и отчёт об изменениях.
 class SyncPanel {
   constructor(app) { this.app = app; }
 
-  /** Кнопка «Обновить данные с ESPN»: по локальной программе сразу, иначе открывает ручной режим. */
+  /** Кнопка «Обновить данные с ESPN»: загружает данные через сервер (python run.py). */
   onSyncButton() {
     if (this.app.live) { this.app.liveSync(false); return; }
-    const box = Html.byId('syncBox');
-    box.style.display = box.style.display === 'none' ? 'block' : 'none';
+    this.showError('сервер не отвечает. Запустите программу (python run.py) и откройте страницу по её адресу.');
   }
 
   setBusy(busy) {
@@ -45,35 +44,6 @@ class SyncPanel {
     if (report.size || !auto) {
       box.style.display = report.size ? 'block' : 'none';
       box.innerHTML = report.size ? '<b>Изменения на ESPN с прошлого обновления</b><br>' + [...report].join('<br>') : '';
-    }
-  }
-
-  // --- ручной режим ---
-  initManual() {
-    Html.byId('script').value = ManualSync.script(this.app.data.teamId);
-  }
-
-  async copyScript() {
-    const m = Html.byId('syncMsg');
-    try { await navigator.clipboard.writeText(ManualSync.script(this.app.data.teamId)); m.textContent = 'Скрипт скопирован.'; }
-    catch (e) {
-      const t = Html.byId('script');
-      t.focus(); t.select();
-      m.textContent = 'Не удалось скопировать автоматически. Текст выделен, нажмите Ctrl+C.';
-    }
-  }
-
-  applyManual() {
-    const m = Html.byId('syncMsg'), a = this.app;
-    try {
-      const d = ManualSync.parse(Html.byId('paste').value);
-      const report = a.applySyncData(d, false);
-      Html.byId('paste').value = '';
-      m.textContent = (report.size ? 'Есть изменения (см. выше). ' : '') +
-        `Готово: ${a.data.roster.length} игроков в составе, ${a.data.skaters.length} полевых и ${a.data.goalies.length} вратарей на вейверах.`;
-      Html.byId('syncBox').style.display = 'none';
-    } catch (e) {
-      m.textContent = 'Не удалось разобрать данные: ' + e.message + '. Запустите скрипт заново и вставьте результат целиком.';
     }
   }
 }

@@ -76,7 +76,7 @@ class App {
   /** Принимает данные ESPN и переносит на них план. Возвращает Set сообщений об изменениях. */
   applySyncData(d, auto) {
     if (!LeagueData.isValid(d)) {
-      throw new Error('В данных не хватает полей или они от старой версии скрипта, скопируйте скрипт заново');
+      throw new Error('В ответе сервера не хватает полей, перезапустите программу (python run.py)');
     }
     const prevRoster = this.data.roster;
     const prevPlans = { ...this.plans, [this.week.start]: this.plan };
@@ -112,7 +112,7 @@ class App {
     }
   }
 
-  /** Если страница открыта через локальную программу, включает живую синхронизацию. */
+  /** Если сервер отвечает, загружает планы и включает синхронизацию с ESPN. */
   async detectLive() {
     if (!(await this.liveApi.isAvailable())) return;
     this.live = true;
@@ -151,7 +151,6 @@ class App {
   }
 
   start() {
-    this.syncPanel.initManual();
     if (this.data.timestamp) this.syncPanel.showStoredTime(this.data.timestamp);
     this.render();
     this.detectLive();

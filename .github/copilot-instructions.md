@@ -3,7 +3,7 @@
 ## Runtime and commands
 
 - Requires Python 3.8+ for the server; Node.js is used only by the frontend-domain test suite.
-- The backend uses only the Python standard library. There is no package manifest, package-manager install step, or JavaScript build system.
+- The backend uses only the Python standard library. There is no package manifest, package-manager install step, or JavaScript build system. The app only runs through the Python server; there is no standalone (no-Python) mode.
 - Start the app from the repository root:
   ```powershell
   python run.py
@@ -22,12 +22,6 @@
   ```powershell
   node tests/test_domain.js
   ```
-- Build the standalone HTML artifact:
-  ```powershell
-  python tools/bundle.py
-  python tools/bundle.py out.html
-  ```
-  The default output is `dist/planner.html`, which is git-ignored. It is generated from `frontend/index.html`; do not edit the bundle as source.
 - There is no configured lint command or Node/Python package script.
 
 ## Architecture
@@ -38,18 +32,12 @@ The project is a Python/vanilla-JavaScript local web app. It intentionally reads
 - `backend/settings.py` owns project paths and ESPN/league constants. `backend/config_store.py` stores private cookies in the git-ignored `espn_config.json`.
 - `backend/espn_client.py` makes read-only ESPN HTTP requests. `backend/data_builder.py` combines roster, free-agent, schedule, transaction, and game-result data into the JSON consumed by the page.
 - `backend/http_server.py` exposes `/api/ping`, `/api/data`, and `/api/plans`, and serves `frontend/`. Plan writes require localhost and the `X-BSR: 1` header.
-- `backend/plan_store.py` atomically reads/writes `espn_plans.json`; this file is git-ignored and is the cross-window/cross-computer plan source in live mode.
+- `backend/plan_store.py` atomically reads/writes `espn_plans.json`; this file is git-ignored and is the cross-window/cross-computer plan source.
 - `frontend/index.html` defines both the DOM and the exact script/style load order. There is no module bundler or transpiler.
-- `frontend/js/domain/` contains framework-free calculations. `frontend/js/services/` manages local storage, live/manual sync, and plan merging. `frontend/js/ui/` and `frontend/js/app/` render and coordinate the page.
-- `frontend/js/data/snapshot.js` is a bundled fallback snapshot used before live/manual synchronization.
-- `tools/bundle.py` is the build step: it replaces CSS and JS references in `frontend/index.html` with inline contents.
+- `frontend/js/domain/` contains framework-free calculations. `frontend/js/services/` manages local storage, server sync, and plan merging. `frontend/js/ui/` and `frontend/js/app/` render and coordinate the page.
+- `frontend/js/data/snapshot.js` is a built-in NHL schedule shown before the first sync with the server.
 
-The browser can run in two modes:
-
-- Live mode uses `/api/data` and `/api/plans` from the local Python server.
-- Standalone mode uses the bundled HTML and manual snapshot pasted through `frontend/js/services/ManualSync.js`.
-
-Keep both modes working when changing the data contract or sync flow.
+The page gets all ESPN data from `/api/data` and plans from `/api/plans` of the Python server. If the server does not answer, the refresh button shows an error asking to start `python run.py`.
 
 ## Data and calculation conventions
 
@@ -68,7 +56,7 @@ Keep both modes working when changing the data contract or sync flow.
 - UI rendering is state-first: `App` owns the current week, live state, plans, and data; domain objects calculate derived values; UI classes render into existing DOM IDs.
 - Plans are keyed by Monday ISO date and deserialize through `PlanRepository`/`WeekPlan.fromJSON`. Local storage keys are centralized in `STORAGE_KEYS`; live file sync is coordinated by `PlanSync`.
 - Plan synchronization must merge with fresh roster data rather than blindly replacing plans. Use `PlanMerger` and preserve its user-facing report set for removed, newly available, or dropped players.
-- `LeagueData.apply()` and `LeagueData.isValid()` define compatibility with snapshots and manual/live payloads. Bump or validate these contracts together when payload shape changes.
+- `LeagueData.apply()` and `LeagueData.isValid()` define compatibility with snapshots and server payloads. Bump or validate these contracts together when payload shape changes.
 - Keep CSS changes in the existing CSS area: `css/base.css`, `layout.css`, `table.css`, `controls.css`, `panels.css`, `player-stats.css`, or `day-panel.css`.
 
 ## Tests

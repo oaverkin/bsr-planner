@@ -17,8 +17,6 @@ class EventBinder {
     Html.byId('openFA').addEventListener('click', () => { a.statsToggle.toggleAll(a.agentsShown, 'f'); a.render(); });
     Html.byId('reset').addEventListener('click', () => a.resetPlan());
     Html.byId('syncBtn').addEventListener('click', () => a.syncPanel.onSyncButton());
-    Html.byId('copyScript').addEventListener('click', () => a.syncPanel.copyScript());
-    Html.byId('applySync').addEventListener('click', () => a.syncPanel.applyManual());
   }
 
   /** Кнопки в строках: «+», «Убрать», «IR», «Отменить», «Вернуть», «+/−» статистики. */
