@@ -80,6 +80,7 @@ class RosterTable {
   tagsHtml(p) {
     const w = this.app.week, first = w.firstIso, mark = m => p.edit === m ? ' ✎' : '';
     return (p.added ? '<span class="tag">добавлен</span>' : '') +
+      (p.carried ? '<span class="tag">добавлен ранее</span>' : '') +
       (p.wv && p.added ? '<span class="tag w">вейверы</span>' : '') +
       (p.from && p.from > first ? `<span class="tag d">с ${w.dayLabel(p.from)}${mark('from')}</span>` : '') +
       (p.dropped && p.dropFrom && p.dropFrom > first ? `<span class="tag d">убран с ${w.dayLabel(p.dropFrom)}${mark('drop')}</span>` : '') +

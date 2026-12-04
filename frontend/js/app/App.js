@@ -41,10 +41,13 @@ class App {
   /** Убранные на этой неделе игроки, которых нет в составе. */
   dropsFor(start) { return this.data.dropsFor(start, this.calendar.end(start)); }
 
-  /** План недели: сохранённый или свежий из текущего состава, с убранными за неделю игроками. */
-  planFor(start) {
+  /** План недели: сохранённый (или свежий, если fresh) из текущего состава, с убранными за неделю игроками
+   *  и с добавлениями и сбросами, запланированными на предыдущих неделях. */
+  planFor(start, fresh = false) {
     const drops = this.dropsFor(start);
-    return (this.plans[start] || WeekPlan.fresh(this.data.roster, start, drops)).withDrops(drops);
+    const earlier = this.weeks.filter(w => w < start).map(w => this.plans[w]);
+    const base = (!fresh && this.plans[start]) || WeekPlan.fresh(this.data.roster, start, drops);
+    return base.withDrops(drops).carryFrom(earlier, this.data.roster, start);
   }
 
   /** Подменяет все планы (например, прочитанные из файла) и пересчитывает текущий. */
@@ -77,7 +80,7 @@ class App {
   }
 
   resetPlan() {
-    this.plan = WeekPlan.fresh(this.data.roster, this.week.start, this.dropsFor(this.week.start));
+    this.plan = this.planFor(this.week.start, true);
     this.render();
   }
 

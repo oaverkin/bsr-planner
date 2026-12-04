@@ -5,14 +5,41 @@ class WeekPlan {
   /** Текущий состав с ESPN. Игроки, пришедшие в течение недели, считаются с даты прихода;
    *  убранные на этой неделе (drops) остаются в списке «призраками» до дня сброса. */
   static fresh(roster, weekStart, drops = []) {
-    return new WeekPlan([...roster.map(p => ({
-      ...p, ir0: p.ir, from: (p.acq && p.acq > weekStart) ? p.acq : undefined, added: false, dropped: false,
-    })), ...drops.map(g => ({ ...g }))]);
+    return new WeekPlan([...roster.map(p => WeekPlan._fromRoster(p, weekStart)), ...drops.map(g => ({ ...g }))]);
+  }
+
+  static _fromRoster(p, weekStart) {
+    return { ...p, ir0: p.ir, from: (p.acq && p.acq > weekStart) ? p.acq : undefined, added: false, dropped: false };
   }
 
   /** Добавляет в сохранённый план убранных игроков, которых в нём ещё нет. */
   withDrops(drops) {
     drops.forEach(g => { if (!this.players.some(p => p.name === g.name)) this.players.push({ ...g }); });
+    return this;
+  }
+
+  /** Переносит сюда то, что запланировано на прошлых неделях (earlier — их планы по порядку):
+   *  убранные там игроки здесь уже не показываются, добавленные там числятся в составе с начала недели.
+   *  Перенесённые добавления помечены carried: если на прошлой неделе действие отменили,
+   *  при следующем вызове всё вернётся к составу ESPN. */
+  carryFrom(earlier, roster, weekStart) {
+    const dropped = new Set(), added = new Map();
+    earlier.forEach(w => (w && w.players || []).forEach(p => {
+      if (p.locked) return;   // уже случилось на ESPN, состав это учитывает
+      if (p.dropped) { dropped.add(p.name); added.delete(p.name); }
+      else if (p.added) { added.set(p.name, p); dropped.delete(p.name); }
+    }));
+    this.players = this.players.filter(p =>
+      p.added || p.locked || (!dropped.has(p.name) && !(p.carried && !added.has(p.name))));
+    roster.forEach(r => {
+      if (!dropped.has(r.name) && !this.players.some(p => p.name === r.name)) {
+        this.players.push(WeekPlan._fromRoster(r, weekStart));
+      }
+    });
+    added.forEach((p, name) => {
+      if (this.players.some(q => q.name === name)) return;
+      this.players.push({ name, id: p.id, pos: p.pos, team: p.team, ir: false, ir0: false, added: false, dropped: false, carried: true });
+    });
     return this;
   }
 
