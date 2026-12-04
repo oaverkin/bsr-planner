@@ -21,6 +21,8 @@ class PlanMerger {
       old.players.forEach(p => {
         if (p.added) {
           PlanMerger._carryAdded(p, next, data, nowRoster, plannedAdds, report);
+        } else if (p.carried && !next.players.some(x => x.name === p.name)) {
+          next.players.push({ ...p });   // добавлен на прошлой неделе; App.planFor сверит с ней
         } else {
           PlanMerger._carryRoster(p, next, prevRoster);
         }

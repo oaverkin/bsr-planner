@@ -141,6 +141,34 @@ test('убранные игроки добавляются в план как «
   assert.ok(plan.withDrops([]).players.length >= 1);
 });
 
+test('WeekPlan.carryFrom: сброс на прошлой неделе убирает игрока, отмена сброса возвращает', () => {
+  const roster = [{ name: 'A', pos: 2, team: 1, ir: false }, { name: 'Tyson', pos: 2, team: 1, ir: false }];
+  const w1 = WeekPlan.fresh(roster, '2026-11-30');
+  w1.drop(1, new Week('2026-11-30', cal), '2026-12-02');
+  const w2 = WeekPlan.fresh(roster, '2026-12-07').carryFrom([w1], roster, '2026-12-07');
+  assert.deepStrictEqual(w2.players.map(p => p.name), ['A']);
+  w1.undrop(1);
+  w2.carryFrom([w1], roster, '2026-12-07');
+  assert.deepStrictEqual(w2.players.map(p => p.name).sort(), ['A', 'Tyson']);
+});
+
+test('WeekPlan.carryFrom: добавленный раньше игрок в составе всю неделю и не тратит лимит', () => {
+  const roster = [{ name: 'A', pos: 2, team: 1, ir: false }];
+  const w1 = WeekPlan.fresh(roster, '2026-11-30');
+  w1.add({ name: 'New', id: 5, pos: 4, team: 1 }, new Week('2026-11-30', cal), '2026-12-02');
+  const w2 = WeekPlan.fresh(roster, '2026-12-07').carryFrom([w1], roster, '2026-12-07');
+  const n = w2.players.find(p => p.name === 'New');
+  assert.ok(n && n.carried && !n.added && !n.from);
+  assert.strictEqual(w2.plannedAdds, 0);
+  // убран на второй неделе → на третьей его нет; отменили добавление на первой → пропал и со второй
+  w2.drop(w2.players.indexOf(n), new Week('2026-12-07', cal), '2026-12-02');
+  const w3 = WeekPlan.fresh(roster, '2026-12-14').carryFrom([w1, w2], roster, '2026-12-14');
+  assert.ok(!w3.players.some(p => p.name === 'New'));
+  w1.remove(w1.players.findIndex(p => p.name === 'New'));
+  w2.carryFrom([w1], roster, '2026-12-07');
+  assert.ok(!w2.players.some(p => p.name === 'New'));
+});
+
 // Соперник в матче 10 (30 ноября – 6 декабря): команда 7. Сегодня 2 декабря.
 // Команда НХЛ 1 играет 1, 2 и 4 декабря, команда 2 — только 1 декабря.
 const vsData = () => {
